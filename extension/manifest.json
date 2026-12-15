@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Hourfold • Local time for conversations",
+  "version": "0.1.0",
+  "description": "Add both local times to one-to-one plans in Gmail and WhatsApp Web. All processing stays on this device.",
+  "permissions": ["storage"],
+  "icons": { "16": "16.png", "48": "48.png", "128": "128.png" },
+  "action": { "default_title": "Hourfold settings" },
+  "options_page": "settings.html",
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://mail.google.com/*", "https://web.whatsapp.com/*"],
+      "js": ["engine.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  }
+}

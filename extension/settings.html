@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Hourfold · Settings</title>
+    <link rel="icon" href="48.png" />
+    <link rel="stylesheet" href="settings.css" />
+    <script defer src="engine.js"></script>
+    <script defer src="settings.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <div class="brand">
+          <img src="48.png" width="33" height="33" alt="" />Hourfold
+        </div>
+        <label class="status"
+          ><span id="state">Active</span
+          ><input
+            type="checkbox"
+            id="enabled"
+            checked
+            aria-label="Enable Hourfold"
+        /></label>
+      </nav>
+    </header>
+    <main>
+      <section class="preview">
+        <div class="copy">
+          <div class="eyebrow">LIVE PREVIEW</div>
+          <h1>One call, two clocks.</h1>
+          <div class="route">
+            <select id="origin" aria-label="Preview sender"></select
+            ><span>→</span
+            ><select id="target" aria-label="Preview recipient"></select>
+          </div>
+          <div class="tabs">
+            <button id="send" aria-pressed="true">Sending</button
+            ><button id="read" aria-pressed="false">Receiving</button>
+          </div>
+          <input
+            id="sample"
+            aria-label="Sample message"
+            value="Can we call tomorrow at 7pm?"
+            maxlength="250"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <div id="result" aria-live="polite"></div>
+        </div>
+        <div class="art" aria-hidden="true">
+          <svg viewBox="0 0 340 310" fill="none">
+            <ellipse
+              cx="170"
+              cy="155"
+              rx="163"
+              ry="65"
+              transform="rotate(-36 170 155)"
+              stroke="#79ad97"
+              stroke-dasharray="3 6"
+            />
+            <circle cx="116" cy="121" r="88" fill="#DAFA86" />
+            <circle
+              cx="116"
+              cy="121"
+              r="76"
+              stroke="#32624f"
+              stroke-width="6"
+              stroke-dasharray="1.3 38.493"
+            />
+            <g stroke="#103f39" stroke-linecap="round" stroke-width="6">
+              <path id="ah" d="M116 121v-42" />
+              <path id="am" d="M116 121v-62" />
+            </g>
+            <circle
+              cx="218"
+              cy="197"
+              r="89"
+              fill="#80D8BE"
+              stroke="#103f39"
+              stroke-width="7"
+            />
+            <circle
+              cx="218"
+              cy="197"
+              r="74"
+              stroke="#32624f"
+              stroke-width="6"
+              stroke-dasharray="1.3 37.446"
+            />
+            <g stroke="#103f39" stroke-linecap="round" stroke-width="6">
+              <path id="bh" d="M218 197v-42" />
+              <path id="bm" d="M218 197v-60" />
+            </g>
+            <path
+              d="M257 32q0 20 19 20-19 0-19 20 0-20-19-20 19 0 19-20M64 227q0 14 14 14-14 0-14 14 0-14-14-14 14 0 14-14"
+              fill="#DAFA86"
+            />
+          </svg>
+        </div>
+      </section>
+      <div class="grid">
+        <section class="panel">
+          <h2>People</h2>
+          <p>
+            Save a Gmail address or a visible WhatsApp number. Saved zones take
+            priority over location estimates.
+          </p>
+          <form id="add">
+            <label for="id">Email or phone</label
+            ><input
+              id="id"
+              required
+              placeholder="alex@example.com or +1 212 555 0100"
+              autocomplete="off"
+            />
+            <label for="zone">City or time zone</label>
+            <div class="row">
+              <input
+                id="zone"
+                list="zones"
+                placeholder="New York"
+                required
+                autocomplete="off"
+              /><datalist id="zones"></datalist
+              ><button class="save">Save</button>
+            </div>
+          </form>
+          <div role="status" id="feedback"></div>
+          <div id="people"></div>
+        </section>
+        <section class="panel">
+          <h2>Preferences</h2>
+          <label for="home">Your time zone</label
+          ><select id="home"></select>
+          <label class="toggle"
+            ><span
+              >Adjust before sending<small
+                >Show both times in the message.</small
+              ></span
+            ><input type="checkbox" id="outgoing" checked
+          /></label>
+          <label class="toggle"
+            ><span
+              >Translate incoming times<small
+                >Show a local note below the message.</small
+              ></span
+            ><input type="checkbox" id="incoming" checked
+          /></label>
+          <label class="toggle"
+            ><span
+              >Use area codes as a fallback<small
+                >US and Canada estimates can be wrong.</small
+              ></span
+            ><input type="checkbox" id="area" checked
+          /></label>
+        </section>
+      </div>
+      <footer>
+        <svg
+          width="15"
+          height="16"
+          viewBox="0 0 16 18"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+        >
+          <rect x="2" y="7" width="12" height="9" rx="2" />
+          <path d="M5 7V5a3 3 0 0 1 6 0v2" /></svg
+        >On this device only. Hourfold saves preferences and contacts, never
+        messages.
+      </footer>
+    </main>
+  </body>
+</html>

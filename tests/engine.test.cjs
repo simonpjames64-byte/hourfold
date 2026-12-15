@@ -1,0 +1,115 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+require("../extension/engine.js");
+const { convert, key, resolve } = Hourfold;
+const base = {
+  from: "America/Chicago",
+  to: "America/New_York",
+  now: Date.parse("2026-01-12T18:00Z"),
+};
+const run = (s, opts = {}) => convert(s, { ...base, ...opts }).text;
+for (const [input, output] of [
+  ["Call tomorrow at 7pm?", "Call tomorrow at 7pm my time (8pm your time)?"],
+  ["Dinner tomorrow at 7?", "Dinner tomorrow at 7pm my time (8pm your time)?"],
+  [
+    "Call at 7 tomorrow morning",
+    "Call at 7am my time (8am your time) tomorrow morning",
+  ],
+  ["Call at 19:15.", "Call at 7:15pm my time (8:15pm your time)."],
+  ["Meet at 7:30 PM?", "Meet at 7:30pm my time (8:30pm your time)?"],
+  ["Call at 7 p.m. tomorrow.", "Call at 7pm my time (8pm your time) tomorrow."],
+  ["By 11:45pm", "By 11:45pm my time (12:45am your time, Tue, Jan 13)"],
+  [
+    "Meet at 7pm and 8pm",
+    "Meet at 7pm my time (8pm your time) and 8pm my time (9pm your time)",
+  ],
+  [
+    "Need a decision by 7pm.",
+    "Need a decision by 7pm my time (8pm your time).",
+  ],
+])
+  test(input, () => {
+    assert.equal(run(input), output);
+    assert.equal(run(output), output);
+  });
+for (const input of [
+  "Call tomorrow at 7",
+  "Dinner for 20 guests",
+  "Tickets for 15",
+  "at 12 tonight",
+  "Call at 7pm ET",
+  "Meet at 7pm (PST)",
+  "3pm your time",
+  "https://example.com/3pm",
+  "Call May 10 at 7pm",
+  "Call at 7pm in Paris",
+  "Call at 7pm to 9pm",
+  "Call at 7-9pm",
+  "I ran 13:02 today",
+  "at 7pm UTC+4",
+  "Send 7 dollars",
+  "Meet next Tuesday at 7pm",
+  "Call at 7 tonight or 9 tomorrow",
+  "Call 212-555-0123",
+  "Call at 7:99",
+  "Call at 7 tomorrow morning or evening",
+])
+  test("skip " + input, () => assert.equal(run(input), input));
+test("unknown, same zone and matching offsets", () => {
+  for (const from of [null, "America/Toronto", base.to])
+    assert.equal(run("7pm", { from }), "7pm");
+});
+test("incoming with an explicit US zone and unknown contact", () => {
+  assert.equal(
+    run("Call at 3pm EST?", {
+      incoming: true,
+      from: null,
+      to: "America/Chicago",
+    }),
+    "Call at 3pm EST (2pm your time)?",
+  );
+});
+test("incoming known contact", () =>
+  assert.equal(
+    run("Call at 3pm?", { incoming: true }),
+    "Call at 3pm (4pm your time)?",
+  ));
+test("spring gap and autumn fold", () => {
+  for (const [now, time] of [
+    ["2026-03-07T17:00Z", "2:30am"],
+    ["2026-10-31T17:00Z", "1:30am"],
+  ]) {
+    const s = "Call tomorrow at " + time;
+    assert.equal(run(s, { now: Date.parse(now) }), s);
+  }
+});
+test("different daylight saving calendars", () => {
+  const to = "Europe/London";
+  assert.equal(
+    run("Call tomorrow at 1pm", { to, now: Date.parse("2026-03-07T18:00Z") }),
+    "Call tomorrow at 1pm my time (6pm your time)",
+  );
+});
+test("half-hour offset", () =>
+  assert.equal(
+    run("Meet at 8am", { to: "Asia/Kolkata" }),
+    "Meet at 8am my time (7:30pm your time)",
+  ));
+test("previous day", () =>
+  assert.equal(
+    run("1am", { from: "Asia/Tokyo" }),
+    "1am my time (11am your time, Mon, Jan 12)",
+  ));
+test("identity, location and area precedence", () => {
+  const id = "+1 (212) 555-0100";
+  assert.equal(key(" Alex@EXAMPLE.COM "), "alex@example.com");
+  assert.equal(key("212-555-0100"), key(id));
+  assert.equal(
+    resolve(id, { [key(id)]: { zone: "Europe/Paris" } }, "Chicago").zone,
+    "Europe/Paris",
+  );
+  assert.equal(resolve(id, {}, "Chicago, IL").zone, base.from);
+  assert.equal(resolve(id).zone, base.to);
+  assert.equal(resolve(id, {}, "", false), null);
+  assert.equal(resolve("+44 20 7946 0000"), null);
+});
