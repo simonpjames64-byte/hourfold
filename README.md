@@ -1,6 +1,6 @@
 # Hourfold
 
-A local-first Chrome extension for one-to-one scheduling in Gmail and WhatsApp Web. Early prototype, MIT licensed. No account, backend, API keys, build step or runtime dependencies.
+A local-first scheduling assistant for Mac and Chrome. The Mac utility follows your time zone with permission and converts text on demand. The extension adds automatic edits and incoming notes in Gmail and WhatsApp Web. No account or backend. Source code is MIT licensed.
 
 > **You type in Chicago** — Can we call tomorrow at 7pm?  
 > **Your contact in New York receives** — Can we call tomorrow at 7pm my time (8pm your time)?
@@ -9,11 +9,17 @@ When you receive a message from that contact saying “Call at 4pm”, a separat
 
 ![Hourfold settings with the Chicago to New York preview](docs/settings.png)
 
+## Mac menu bar app
+
+[Download for Apple silicon](https://github.com/simonpjames64-byte/hourfold/releases/latest/download/Hourfold-Mac.zip) · [Setup and build instructions](mac/README.md)
+
+Open Hourfold and click the clock with two arrows. Enable **Use device location** to follow your time zone using an offline map. Convert a message directly in the menu or pair with the Chrome extension. The Mac preview is ad hoc signed and not Apple-notarized. Downloaded copies may be blocked. The [boundary database](mac/NOTICE.txt) is separately licensed under ODbL.
+
 ## Try it in Chrome
 
 1. [Download the extension ZIP](https://github.com/simonpjames64-byte/hourfold/releases/latest/download/hourfold-chrome.zip) and unzip it. Alternatively, clone this repository and use the `extension` folder.
 2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select the folder containing `manifest.json`. Keep that folder in place.
-3. Check the live preview that opens. The sender defaults to your computer's time zone. Under **People**, enter your contact’s email address or full phone number and city or IANA time zone. Choose **Save**. Reuse the same identifier to change it.
+3. Check the live preview that opens. The sender defaults to your computer's time zone, or the paired Mac's zone in Automatic mode. Under **People**, enter your contact’s email address or full phone number and city or IANA time zone. Choose **Save**. Reuse the same identifier to change it.
 4. Refresh any Gmail and WhatsApp Web tabs already open. Test first with a trusted contact. Use the normal Send button or keyboard shortcut. To pause or change settings, click the Hourfold extension icon.
 
 The preview is a simulation. It works even while live processing is paused. The extension never initiates a send or edits an already-delivered message.

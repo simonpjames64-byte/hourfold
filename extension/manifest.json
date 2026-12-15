@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Hourfold • Local time for conversations",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Add both local times to one-to-one plans in Gmail and WhatsApp Web. All processing stays on this device.",
-  "permissions": ["storage"],
+  "permissions": ["storage", "alarms"],
+  "optional_permissions": ["nativeMessaging"],
   "icons": { "16": "16.png", "48": "48.png", "128": "128.png" },
   "action": { "default_title": "Hourfold settings" },
   "options_page": "settings.html",

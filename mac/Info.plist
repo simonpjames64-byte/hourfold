@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Hourfold</string>
+<key>CFBundleDisplayName</key><string>Hourfold</string>
+<key>CFBundleIdentifier</key><string>com.hourfold.menubar</string>
+<key>CFBundleExecutable</key><string>Hourfold</string>
+<key>CFBundleIconFile</key><string>Hourfold</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>LSUIElement</key><true/>
+<key>NSLocationUsageDescription</key><string>Hourfold uses your approximate location to adjust your time zone when you travel. Coordinates are processed on this Mac and never saved by Hourfold.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Find your time zone on this Mac as you travel. Hourfold does not save your coordinates.</string>
+</dict></plist>

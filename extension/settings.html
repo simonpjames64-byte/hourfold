@@ -134,6 +134,17 @@
           <h2>Preferences</h2>
           <label for="home">Your time zone</label
           ><select id="home"></select>
+          <details id="pairMac" hidden>
+            <summary>Connect the Mac menu bar app</summary>
+            <p>
+              In Hourfold’s menu, choose Connect Chrome and paste this extension
+              ID.
+            </p>
+            <input id="extensionId" aria-label="Extension ID" readonly />
+            <p id="macStatus" role="status"></p>
+            <button id="macConnect" class="save">Use Mac time zone</button>
+            <button id="macOff" hidden>Disconnect</button>
+          </details>
           <label class="toggle"
             ><span
               >Adjust before sending<small

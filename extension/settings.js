@@ -142,3 +142,61 @@ chrome.storage.local.get(null).then((data) => {
   $("state").textContent = $("enabled").checked ? "Active" : "Paused";
   preview();
 });
+
+async function macStatus() {
+  const { macEnabled, macZone, macAt } = await chrome.storage.local.get([
+    "macEnabled",
+    "macZone",
+    "macAt",
+  ]);
+  const zone =
+    macEnabled && macZone && Date.now() - macAt < 300000 && Date.now() >= macAt
+      ? macZone
+      : "";
+  $("home").options[0].textContent = "Automatic · " + pretty(zone || device);
+  $("macStatus").textContent = macEnabled
+    ? zone
+      ? "Connected · " +
+        pretty(zone) +
+        ($("home").value ? " (manual override active)" : "")
+      : "Waiting for the app. Using your browser time zone in Automatic mode."
+    : "Optional. Only the current time zone comes from your Mac.";
+  $("macConnect").textContent = macEnabled
+    ? "Refresh connection"
+    : "Use Mac time zone";
+  $("macOff").hidden = !macEnabled;
+  if (
+    zone &&
+    !$("home").value &&
+    $("origin").value === device &&
+    zones.includes(zone)
+  ) {
+    $("origin").value = zone;
+    preview();
+  }
+}
+chrome.runtime.getPlatformInfo().then(({ os }) => {
+  if (os !== "mac") return;
+  $("pairMac").hidden = false;
+  $("extensionId").value = chrome.runtime.id;
+  $("extensionId").onclick = () => $("extensionId").select();
+  $("macConnect").onclick = async () => {
+    if (
+      !(await chrome.permissions.request({ permissions: ["nativeMessaging"] }))
+    )
+      return;
+    await chrome.storage.local.set({ macEnabled: true });
+    await chrome.runtime.sendMessage({ action: "configureMac" });
+    macStatus();
+  };
+  $("macOff").onclick = async () => {
+    await chrome.storage.local.set({ macEnabled: false });
+    await chrome.runtime.sendMessage({ action: "configureMac" });
+    await chrome.permissions.remove({ permissions: ["nativeMessaging"] });
+    $("origin").value = $("home").value || device;
+    preview();
+    macStatus();
+  };
+  chrome.storage.onChanged.addListener(macStatus);
+  macStatus();
+});

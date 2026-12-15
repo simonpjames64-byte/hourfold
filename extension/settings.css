@@ -300,3 +300,21 @@ footer {
     opacity: 0.8;
   }
 }
+#pairMac {
+  padding: 6px 0;
+  font-size: 13px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#pairMac p,
+#pairMac input {
+  margin: 8px 0;
+}
+#pairMac button {
+  padding: 8px 10px;
+}
+#extensionId {
+  font: 13px monospace;
+}

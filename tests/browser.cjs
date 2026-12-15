@@ -96,6 +96,27 @@ const extension = path.resolve(__dirname, "../extension");
       );
       await draft.press(site === "mail.google.com" ? "Control+Enter" : "Enter");
       assert.match(await p.evaluate(() => window.observed), /8pm your time/);
+      // Simulate a paired Mac changing zones and a stale connection.
+      for (const [age, hour] of [
+        [0, "10pm"],
+        [600000, "8pm"],
+      ]) {
+        await settings.evaluate(
+          (age) =>
+            chrome.storage.local.set({
+              macEnabled: true,
+              macZone: "America/Los_Angeles",
+              macAt: Date.now() - age,
+            }),
+          age,
+        );
+        await draft.fill("Call at 7pm?");
+        await p.click('[aria-label="Send"]');
+        assert.ok((await draft.innerText()).includes(hour + " your time"));
+      }
+      await settings.evaluate(() =>
+        chrome.storage.local.remove(["macEnabled", "macZone", "macAt"]),
+      );
       await settings.click("#enabled");
       await p.waitForSelector("[data-hourfold]", { state: "detached" });
       await draft.fill("Call at 7pm?");

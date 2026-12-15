@@ -13,7 +13,13 @@
     writing = false,
     timer;
   const device = () =>
-    config.home || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    config.home ||
+    (config.macEnabled &&
+    config.macZone &&
+    Date.now() - config.macAt < 300000 &&
+    Date.now() >= config.macAt
+      ? config.macZone
+      : Intl.DateTimeFormat().resolvedOptions().timeZone);
   function lookup(node, id) {
     const location =
       node?.getAttribute("data-location") ||
