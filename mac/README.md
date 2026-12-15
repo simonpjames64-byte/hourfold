@@ -2,6 +2,8 @@
 
 A native menu bar utility for macOS 13 or later. The prebuilt preview is for Apple silicon. It is locally signed and has not been notarized by Apple. macOS may block a downloaded copy. To build from source with Apple's Command Line Tools and Python 3, run `bash mac/build.sh` at the repository root. This downloads the pinned 2026f land boundaries and checks their SHA-256 before indexing. Allow several GB of memory for the one-time index build. Conversion and map lookup run offline. Connecting Slack profiles enables periodic read-only Slack API requests.
 
+For distribution builds, set `HOURFOLD_SIGN_IDENTITY` to the name of your Developer ID Application certificate before running the build. Use the same identity for subsequent updates. An unavailable identity fails the build. The script does not notarize the result. Local builds without a certificate get a signature specific to the individual build.
+
 ## Set up the menu bar
 
 1. Place Hourfold.app in its final folder and open it. Click the clock with two arrows in the menu bar. There is no Dock icon.
@@ -25,9 +27,15 @@ The app requests a kilometer-scale fix on enable, launch, wake, system time-zone
 | Teams desktop | A recognizable chat title or direct-message label in the current Teams client. |
 | Gmail, Outlook Web, Teams Web and WhatsApp Web | Install the [Chrome extension](../README.md#chrome). These pages are outside native Accessibility monitoring. |
 
-Hourfold checks the focused editor in the foreground app approximately four times a second. It waits for a stable draft and replaces one unambiguous time using macOS Accessibility selected-text editing. It checks focus, recipient, selection and draft again before editing. It never uses the clipboard, simulates typing, triggers Send or delays a send. Sending immediately can beat the edit. Unsupported rich editors, changes to app labels, localized interfaces, multiple times and ambiguous phrases can leave the text unchanged. The parser skips common quoted reply markers and signatures but cannot identify every format. Check the draft again if you change the date, recipient or context after an edit. To stop edits, uncheck **Enable automatic drafts**.
+Hourfold checks the focused editor in the foreground app approximately four times a second. It waits for a stable draft and replaces one unambiguous time using macOS Accessibility selected-text editing. Some versions of Messages only accept an update to the whole compose field. In that case Hourfold limits edits to the Messages body with one line, fewer than 2,000 UTF-16 units, no attachment placeholder and the cursor at the end. Whole-field replacement can affect rich text. It checks focus, recipient, selection and draft again before editing. It never uses the clipboard, simulates typing, triggers Send or delays a send. Sending immediately can beat the edit. Unsupported rich editors, changes to app labels, localized interfaces, multiple times and ambiguous phrases can leave the text unchanged. The parser skips common quoted reply markers and signatures but cannot identify every format. Check the draft again if you change the date, recipient or context after an edit. To stop edits, uncheck **Enable automatic drafts**.
 
 **Show focused incoming times** puts a local time next to the menu bar icon when an app exposes a focused read-only text item or selected message text. It does not scan full conversation histories. Apple Mail and Outlook require an explicit supported zone for this preview. Relative dates without a reliable timestamp are skipped. A native preview never edits received text.
+
+## If nothing changes in Messages
+
+1. Press ⌘N in Messages and leave **To** blank. Click the message body and type “Can we call tomorrow at 7pm?” Keep Messages in front with the cursor at the end for two seconds. Your own zone should appear. Delete the test and press Escape. A known same-zone contact or a time that already includes a zone can intentionally stay unchanged.
+2. Check **Automatic drafts** for **Enable automatic drafts** and **Messages**. If you see **setup required** despite the switch being on, macOS may have retained an older build’s permission. Under **Privacy & Security → Accessibility**, remove the old Hourfold entry with the minus button. Add the installed copy with the plus button, enable it and reopen Hourfold.
+3. If the stale entry persists, quit Hourfold. Running `tccutil reset Accessibility com.hourfold.menubar` removes only Hourfold’s Accessibility approval. Reopen Hourfold, choose **Automatic drafts → Allow Accessibility…** and approve the current build. This requires a fresh user grant.
 
 ## Optional automatic lookups
 

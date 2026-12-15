@@ -22,7 +22,7 @@ struct SlackIndex {
     func zone(_ id:String, title:String) -> String? {
         let key = id.clean.lowercased()
         guard !workspace.isEmpty, !duplicates.contains(key),
-              let org = title.capture(#"\((?:DM|direct message)\)\s*[-–—|]\s*(.+?)\s*[-–—|]\s*Slack$"#),
+              let org = title.capture(#"\((?:DM|direct message)\)\s*[-–—|]\s*(.+?)(?:\s*[-–—|]\s*\d+\+? new items?)?\s*[-–—|]\s*Slack$"#),
               org.lowercased() == workspace else { return nil }
         return zones[key]
     }

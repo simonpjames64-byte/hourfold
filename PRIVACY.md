@@ -1,6 +1,6 @@
 # Hourfold privacy notes
 
-Mac and Chrome 0.4.0
+Mac 0.4.1 and Chrome 0.4.0
 
 ## Drafts and received messages
 
@@ -8,7 +8,9 @@ Conversion runs on the device. There is no Hourfold backend, analytics or remote
 
 ## Mac
 
-Accessibility is a broad macOS permission. Hourfold uses it for the frontmost enabled app among Messages, Mail, Outlook, Teams and Slack. It inspects focused controls, labels, titles, relevant recipient fields, selection and draft text. Incoming previews may also inspect focused read-only text or selected text. Automatic editing uses selected-text replacement. The separate manual converter only writes to the clipboard when you choose Copy.
+Accessibility is a broad macOS permission. Hourfold uses it for the frontmost enabled app among Messages, Mail, Outlook, Teams and Slack. It inspects focused controls, labels, titles, relevant recipient fields, selection and draft text. Incoming previews may also inspect focused read-only text or selected text. Automatic editing uses selected-text replacement where available. Messages may require replacing the value of the focused single-line compose field. The separate manual converter only writes to the clipboard when you choose Copy.
+
+Explicitly launching with `--diagnose` prints local status changes for up to 20 minutes. These include elapsed time, permissions, which supported app is active, editor capabilities, whether a zone was resolved and edit outcomes. This mode omits names, addresses, titles and message content. Normal launches leave it off.
 
 The app keeps brief state in memory including a draft fingerprint and detected recipient. User defaults store settings, optional saved contact identifiers and their time zones. Use **Automatic drafts → Forget a person** to remove overrides. Pause automation, turn off individual apps or disable incoming previews from the same menu. Revoke system permissions in Privacy & Security.
 

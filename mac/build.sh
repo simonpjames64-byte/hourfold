@@ -31,7 +31,14 @@ PYTHON
 fi
 swiftc "${extra[@]}" -whole-module-optimization -O -swift-version 5 -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$build/mod" mac/*.swift -o "$app/MacOS/Hourfold"
 # Sign before copying to a folder that may add Finder or sync metadata.
-codesign --force --sign - "$stage/Hourfold.app"
+# Use the same identity across updates when one is available. Never silently
+# fall back to ad hoc signing if a requested identity is missing.
+if [[ -n "${HOURFOLD_SIGN_IDENTITY:-}" ]]; then
+  codesign --force --sign "$HOURFOLD_SIGN_IDENTITY" --options runtime --timestamp "$stage/Hourfold.app"
+else
+  echo "Local build. Recheck Accessibility access after replacing an earlier version." >&2
+  codesign --force --sign - "$stage/Hourfold.app"
+fi
 codesign --verify --strict "$stage/Hourfold.app"
 ditto --norsrc --noextattr "$stage/Hourfold.app" "$build/Hourfold.app"
 python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1])' "$stage"

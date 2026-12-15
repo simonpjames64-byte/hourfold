@@ -88,6 +88,17 @@ func checkNativeIntegrations() {
     check(slackDirectory.zone("alex smith",title:"Alex Smith (DM) - Other - Slack") == nil,"workspace boundary")
     slackDirectory.add(["tz":central,"real_name":"Alex Smith"])
     check(slackDirectory.zone("alex smith",title:window) == nil,"Slack duplicate names")
+    check(Client.addressLabel("Mail.toField") == "to","Mail native To identifier")
+    check(Client.addressLabel("Mail.ccField") == "cc","Mail native Cc identifier")
+    check(Client.addressLabel("Mail.bccField") == "bcc","Mail native Bcc identifier")
+    check(messages.editor(role:"AXTextField",label:"messageBodyField",subrole:""),"actual Messages ID")
+    check(!messages.editor(role:"AXTextArea",label:"CKBalloonTextView",subrole:""),"no transcript edit")
+    check(!mail.editor(role:"AXWebArea",label:"HTML content",subrole:""),"no generic HTML edits")
+    let activeDM = "* Alex Smith (DM) - Acme - 1 new item - Slack"
+    check(slack.peer(title:activeDM,hints:["Message to Alex Smith"]) == "alex smith","Slack unread and composer labels")
+    var dir = SlackIndex(workspace:"Acme")
+    dir.add(["tz":east,"real_name":"Alex Smith"])
+    check(dir.zone("alex smith",title:activeDM) == east,"Slack unread workspace")
     var q = QuietPeriod()
     check(!q.ready(1,at:0) && !q.ready(1,at:0.3) && q.ready(1,at:0.7),"typing pause")
     q.attempted = 1; q.edited = 2

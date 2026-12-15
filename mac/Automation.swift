@@ -23,16 +23,19 @@ private final class Observer {
     }
     func tick(client:Client, pid:pid_t, home:String, prefs:UserDefaults) -> NativeState {
         let ready = NativeState(status:client.name + " · waiting for a draft",client:client)
-        guard let focus = NativeContext.focused(client,pid) else { reset(); return ready }
+        guard let focus = NativeContext.focused(client,pid) else { reset(); Diagnostics.report("editor","unavailable"); return ready }
         let context = "\(pid):\(CFHash(focus.field.ref)):\(focus.title.hashValue):\(focus.hints.hashValue):\(home)"
         if contextKey != context { reset(); contextKey = context }
         let saved = prefs.dictionary(forKey:"nativePeople") as? [String:String] ?? [:]
         let area = prefs.bool(forKey:"nativeArea")
         let editable = focus.field.writable("AXSelectedText")
-        if focus.editor && editable && !focus.field.writable("AXSelectedTextRange") {
+        let canSetRange = focus.field.writable("AXSelectedTextRange")
+        let plain = focus.plainMessagesField
+        Diagnostics.report("editor","recognized=\(focus.editor) replace=\(editable) range=\(canSetRange) plain=\(plain) selection=\(focus.field.selection != nil)")
+        if focus.editor && editable && !canSetRange && !plain {
             return NativeState(status:client.name+" · editor lacks range editing",client:client)
         }
-        guard focus.editor && editable else {
+        guard focus.editor && (editable || plain) else {
             quiet = QuietPeriod()
             // Incoming previews are local and read-only. Skip unknown senders unless the text has an explicit zone.
             guard prefs.bool(forKey:"nativeReading"), ["AXStaticText","AXTextArea","AXWebArea","AXTextField"].contains(focus.role),
@@ -48,11 +51,12 @@ private final class Observer {
             return NativeState(status:client.name + " · " + label,incoming:label,peer:person,client:client)
         }
         guard let range = focus.field.selection, range.length == 0,
-              let draft = focus.field.body, !draft.isEmpty, draft.utf16.count <= 12000,
+              let draft = focus.field.draftText, !draft.isEmpty, draft.utf16.count <= 12000,
               draft.contains(where:{$0.isNumber}) else {
             quiet = QuietPeriod()
             return ready
         }
+        Diagnostics.report("read","draft available")
         var hasher = Hasher()
         hasher.combine(draft); hasher.combine(home); hasher.combine(saved); hasher.combine(area)
         let id = hasher.finalize()
@@ -70,6 +74,7 @@ private final class Observer {
             return previous
         }
         let target = peer.flatMap { rules.automaticZone($0,client:client,saved:saved,useArea:area,title:focus.title) } ?? ""
+        Diagnostics.report("plan",target.isEmpty ? "sender" : "resolved")
         guard let patch = rules.patch(draft,caret:range.location,from:home,to:target) else { return state("no clear time to change") }
         guard prefs.bool(forKey:"nativeEnabled"), prefs.bool(forKey:client.rawValue), AXIsProcessTrusted() else { return ready }
         quiet.attempted = id
@@ -77,8 +82,10 @@ private final class Observer {
             var result = Hasher()
             result.combine(patch.updated); result.combine(home); result.combine(saved); result.combine(area)
             quiet.edited = result.finalize()
+            Diagnostics.report("edit","verified")
             previous = state(target.isEmpty ? "your zone added" : "both times added")
         } else {
+            Diagnostics.report("edit","unsupported or changed")
             previous = state("draft changed or editor unsupported")
         }
         return previous
@@ -108,6 +115,8 @@ final class Automation: NSObject {
     }
     private func poll() {
         guard !busy else { return }
+        Diagnostics.health()
+        Diagnostics.report("active",Client(rawValue:NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")?.name ?? "other")
         guard enabled, let app = NSWorkspace.shared.frontmostApplication,
               let client = Client(rawValue:app.bundleIdentifier ?? ""), prefs.bool(forKey:client.rawValue),
               AXIsProcessTrusted() else {

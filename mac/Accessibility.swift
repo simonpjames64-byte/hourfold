@@ -36,6 +36,24 @@ struct Element {
         ["AXTitle","AXDescription","AXPlaceholderValue","AXHelp","AXIdentifier"].map(text).filter{ !$0.isEmpty }
     }
     var body:String? { read("AXValue") as? String }
+    func stringForRange(_ range:NSRange) -> String? {
+        var cf = CFRange(location:range.location,length:range.length)
+        guard let param = AXValueCreate(.cfRange,&cf) else { return nil }
+        var raw:CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(ref,"AXStringForRange" as CFString,param,&raw) == .success else { return nil }
+        return raw as? String
+    }
+    // WebKit can expose only its character count and range API on the editor.
+    var draftText:String? {
+        if let value = body, !value.isEmpty { return value }
+        if let count = read("AXNumberOfCharacters") as? Int, (1...12000).contains(count),
+           let value = stringForRange(NSRange(location:0,length:count)), value.utf16.count == count { return value }
+        if text("AXRole") == "AXWebArea" {
+            let items = children
+            if items.count == 1, items[0].text("AXRole") == "AXStaticText" { return items[0].body }
+        }
+        return nil
+    }
     func same(_ other:Element?) -> Bool {
         guard let other else { return false }
         return CFEqual(ref,other.ref)
@@ -121,7 +139,7 @@ struct NativeContext {
             }
             guard ["AXTextField","AXComboBox","AXTextArea","AXTokenField"].contains(role) else { continue }
             let names = node.hints + [node.element("AXTitleUIElement")?.text("AXValue") ?? ""]
-            let labels = names.map { $0.lowercased().trimmingCharacters(in:CharacterSet(charactersIn:" :\n")) }
+            let labels = names.map(Client.addressLabel)
             let to = labels.contains(where:{["to","to recipients","to field","to addresses","tofield","to address field"].contains($0)})
             let cc = labels.contains(where:{ $0.matches(#"^(?:bcc|cc|blind carbon copy|carbon copy)(?: |field|$)"#) })
             if !to && !cc { continue }
@@ -147,19 +165,36 @@ struct NativeContext {
         return client.peer(title:title,hints:[],mailTo:addresses)
     }
 
+    // Only allow a whole-value fallback on the exact, single-line Messages
+    // compose field. Never flatten styled mail, Slack, attachments or transcripts.
+    var plainMessagesField:Bool {
+        client == .messages && editor && role == "AXTextField" &&
+        field.text("AXIdentifier") == "messageBodyField" && field.writable("AXValue")
+    }
     func apply(_ patch:Patch, draft:String, original:NSRange, peer:String?) -> Bool {
-        guard current(), recipient() == peer, current(), field.body == draft,
+        if !field.writable("AXSelectedText") || !field.writable("AXSelectedTextRange") {
+            guard plainMessagesField, draft.utf16.count < 2000,
+                  !draft.contains("\n"), !draft.contains("\r"), !draft.contains("\u{fffc}"),
+                  original.location == draft.utf16.count, original.length == 0,
+                  current(), recipient() == peer, current(), field.selection == original,
+                  field.body == draft else { return false }
+            guard AXUIElementSetAttributeValue(field.ref,"AXValue" as CFString,patch.updated as CFString) == .success,
+                  field.body == patch.updated else { return false }
+            if current(), field.writable("AXSelectedTextRange") { _ = field.select(NSRange(location:patch.caret,length:0)) }
+            return true
+        }
+        guard current(), recipient() == peer, current(), field.draftText == draft,
               field.selection == original, field.writable("AXSelectedTextRange"),
               field.writable("AXSelectedText"), field.select(patch.selection) else { return false }
         // If the user moved the caret or edited during the round trip, relinquish control.
-        guard field.selection == patch.selection, field.body == draft, current(),
-              field.read("AXSelectedText") as? String == (draft as NSString).substring(with:patch.selection) else {
-            if field.selection == patch.selection && field.body == draft && current() { _ = field.select(original) }
+        guard field.selection == patch.selection, field.draftText == draft, current(),
+              (field.read("AXSelectedText") as? String ?? field.stringForRange(patch.selection)) == (draft as NSString).substring(with:patch.selection) else {
+            if field.selection == patch.selection && field.draftText == draft && current() { _ = field.select(original) }
             return false
         }
         let success = AXUIElementSetAttributeValue(field.ref,"AXSelectedText" as CFString,patch.replacement as CFString) == .success
-        if !success || field.body != patch.updated {
-            if field.body == draft && field.selection == patch.selection && current() { _ = field.select(original) }
+        if !success || field.draftText != patch.updated {
+            if field.draftText == draft && field.selection == patch.selection && current() { _ = field.select(original) }
             return false
         }
         if current(), let after = field.selection, after.length == 0,

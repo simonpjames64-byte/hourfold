@@ -25,10 +25,10 @@ enum Client: String, CaseIterable {
         switch self {
         case .messages:
             return ["AXTextArea","AXTextField"].contains(role) &&
-                hint.matches(#"\b(imessage|message|text message|messageinput|messageentry|compose)\b"#)
+                hint.matches(#"\b(imessage|message|text message|messageinput|messageentry|messagebodyfield|compose)\b"#)
         case .mail:
             return ["AXWebArea","AXTextArea","AXGroup"].contains(role) &&
-                (role == "AXWebArea" || hint.matches(#"\b(body|content|message|compose|editable text)\b"#))
+                hint.matches(#"\b(body|message body|compose message|mail editor|message content)\b"#)
         case .outlook:
             return ["AXWebArea","AXTextArea","AXGroup"].contains(role) &&
                 hint.matches(#"\b(message body|email body|compose message|mail editor|message content|body of message)\b"#)
@@ -65,8 +65,8 @@ enum Client: String, CaseIterable {
             // Slack's DM title provides stronger evidence than a channel name.
             guard !title.matches(#"(^#|\(channel\)|\bthread\b)"#),
                   !hints.contains(where: { $0.matches(#"^(?:send a )?message\s+#"#) }) else { return nil }
-            let dm = title.capture(#"^(.+?)\s+\((?:DM|direct message)\)(?:\s*[-–—|].*)?$"#)
-            let labels = hints.compactMap { $0.capture(#"^(?:send a message to|message|direct message with)\s+@?([^#]+)$"#) }
+            let dm = title.capture(#"^(?:\*\s*)?(.+?)\s+\((?:DM|direct message)\)(?:\s*[-–—|].*)?$"#)
+            let labels = hints.compactMap { $0.capture(#"^(?:send a message to|message to|message|direct message with)\s+@?([^#]+)$"#) }
                 .filter { !["input","composer","field","text"].contains($0.lowercased()) }
             guard dm != nil || hints.contains(where: { $0.matches(#"^(?:message @|direct message with )"#) }) else { return nil }
             let names = Set(([dm].compactMap{$0} + labels).map { $0.clean.lowercased() })
@@ -75,6 +75,15 @@ enum Client: String, CaseIterable {
         }
     }
 
+    static func addressLabel(_ raw:String) -> String {
+        let name = raw.lowercased().trimmingCharacters(in:CharacterSet(charactersIn:" :\n"))
+        switch name {
+        case "mail.tofield","lablel_to","label_to": return "to"
+        case "mail.ccfield","label_cc": return "cc"
+        case "mail.bccfield","label_bcc": return "bcc"
+        default: return name
+        }
+    }
     static func single(_ s: String) -> String? {
         let name = s.clean
         guard !name.isEmpty, name.count <= 120,

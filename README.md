@@ -17,11 +17,11 @@ If the other person's time is known and identical, Hourfold leaves it alone. For
 | [Mac menu bar app](https://github.com/simonpjames64-byte/hourfold/releases/latest/download/Hourfold-Mac.zip) | Messages including iMessage, Apple Mail, Outlook, Slack, Teams | After a short typing pause, edits one time in a supported focused draft. Requires Accessibility permission. |
 | [Chrome extension](https://github.com/simonpjames64-byte/hourfold/releases/latest/download/hourfold-chrome.zip) | Gmail, Outlook Web, Teams Web, WhatsApp Web | Checks supported Send clicks and keyboard shortcuts. No Mac app required. |
 
-**Developer preview.** Synthetic fixtures and private Mac text views exercise these integrations. Actual delivery and compatibility with each live app version are unverified. Host markup, accessibility controls, localization, fast sends and rich formatting can prevent edits. Review important appointments before sending.
+**Developer preview.** An unsent Messages draft on macOS 26.6 verified automatic sender labels and preservation of explicit zones. Other checks include synthetic fixtures and private Mac text views. Delivery and compatibility across app versions remain unverified. Host markup, accessibility controls, localization, fast sends and rich formatting can prevent edits. Review important appointments before sending.
 
 ### Mac
 
-Download the Mac ZIP, unzip it and place Hourfold.app in Applications. Open Hourfold and click the clock with two arrows. Under **Automatic drafts**, allow Accessibility. Try an unsent draft with a scheduling time and pause for about a second. Use **Open at login** to keep Hourfold available.
+Download the Mac ZIP, unzip it and place Hourfold.app in Applications. Open Hourfold and click the clock with two arrows. Under **Automatic drafts**, allow Accessibility. Try an unsent draft with a scheduling time and pause for about a second. If an update leaves **setup required** visible, [refresh the Accessibility permission](mac/README.md#if-nothing-changes-in-messages). Use **Open at login** to keep Hourfold available.
 
 Contacts, Slack profiles and travel detection are optional. Without them, the sender label still works. The Apple silicon build requires macOS 13 or later. It is locally signed and has not been notarized by Apple. Downloaded copies may be blocked. See [Mac setup and build instructions](mac/README.md).
 
