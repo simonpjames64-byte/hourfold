@@ -84,6 +84,7 @@ extension JSContext {
 }
 
 final class App: NSObject, NSApplicationDelegate, CLLocationManagerDelegate, NSMenuDelegate {
+    let automation = Automation()
     let manager = CLLocationManager()
     let menu = NSMenu()
     let defaults = UserDefaults.standard
@@ -102,6 +103,18 @@ final class App: NSObject, NSApplicationDelegate, CLLocationManagerDelegate, NSM
         item.button?.image = NSImage(systemSymbolName:"clock.arrow.2.circlepath", accessibilityDescription:"Hourfold") ?? NSImage(systemSymbolName:"clock", accessibilityDescription:"Hourfold")
         item.button?.image?.isTemplate = true
         item.button?.toolTip = "Hourfold"
+        automation.home = { [weak self] in self?.zone ?? TimeZone.current.identifier }
+        automation.display = { [weak self] label in
+            guard let self else { return }
+            self.item.length = label == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
+            self.item.button?.imagePosition = label == nil ? .imageOnly : .imageLeading
+            self.item.button?.title = label.map { " " + $0 } ?? ""
+        }
+        automation.start()
+        if CommandLine.arguments.contains("--request-access") && !AXIsProcessTrusted() {
+            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+            _ = AXIsProcessTrustedWithOptions([prompt:true] as CFDictionary)
+        }
         item.menu = menu
         menu.delegate = self
         let editMenu = NSMenu(title:"Edit")
@@ -165,6 +178,7 @@ final class App: NSObject, NSApplicationDelegate, CLLocationManagerDelegate, NSM
         add(zone.replacingOccurrences(of:"_",with:" "))
         add(status)
         menu.addItem(.separator())
+        automation.attach(menu)
         add("Convert a message…",#selector(convert))
         add("Use device location",#selector(toggle),tracking)
         if tracking {
@@ -214,6 +228,8 @@ final class App: NSObject, NSApplicationDelegate, CLLocationManagerDelegate, NSM
 
 if let arg = CommandLine.arguments.dropFirst().first, arg.hasPrefix("chrome-extension://") {
     Bridge.serve(origin:arg)
+} else if CommandLine.arguments.contains("--accessibility-status") {
+    print(AXIsProcessTrusted() ? "authorized" : "permission required")
 } else if CommandLine.arguments.contains("--self-test") {
     let map = try! ZoneMap(resource("zones","bin"))
     for (lat,lon,expected) in [(41.878,-87.63,"America/Chicago"),(40.71,-74.006,"America/New_York"),(51.5,-0.12,"Europe/London"),(35.68,139.69,"Asia/Tokyo"),(-33.86,151.21,"Australia/Sydney")] {
@@ -222,6 +238,7 @@ if let arg = CommandLine.arguments.dropFirst().first, arg.hasPrefix("chrome-exte
     precondition(map.reliableZone(lat:0,lon:0,accuracy:1000) == nil)
     precondition(map.reliableZone(lat:41.878,lon:-87.63,accuracy:20000) == nil)
     _ = NSApplication.shared
+    checkNativeIntegrations()
     let converter = Converter()
     precondition(converter.convert("Call at 7pm?", "America/Chicago", "America/New_York", false) == "Call at 7pm my time (8pm your time)?")
     precondition(converter.convert("Call at 7pm?", "America/New_York", "America/Chicago", true) == "Call at 7pm (6pm your time)?")

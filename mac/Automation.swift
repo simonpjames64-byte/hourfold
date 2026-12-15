@@ -1,0 +1,222 @@
+import AppKit
+import ApplicationServices
+
+struct NativeState {
+    var status:String
+    var incoming:String? = nil
+    var peer:String? = nil
+    var client:Client? = nil
+}
+
+private final class Observer {
+    private lazy var rules = NativeRules()
+    private var quiet = QuietPeriod()
+    private var contextKey = ""
+    private var retryAt: TimeInterval = 0
+    private var retryID: Int?
+    private var previous = NativeState(status:"Ready")
+    func reset() {
+        quiet = QuietPeriod()
+        previous = NativeState(status:"Ready")
+        contextKey = ""
+        retryID = nil
+    }
+    func tick(client:Client, pid:pid_t, home:String, prefs:UserDefaults) -> NativeState {
+        let ready = NativeState(status:client.name + " · waiting for a draft",client:client)
+        guard let focus = NativeContext.focused(client,pid) else { reset(); return ready }
+        let context = "\(pid):\(CFHash(focus.field.ref)):\(focus.title.hashValue):\(focus.hints.hashValue):\(home)"
+        if contextKey != context { reset(); contextKey = context }
+        let saved = prefs.dictionary(forKey:"nativePeople") as? [String:String] ?? [:]
+        let area = prefs.bool(forKey:"nativeArea")
+        let editable = focus.field.writable("AXSelectedText")
+        if focus.editor && editable && !focus.field.writable("AXSelectedTextRange") {
+            return NativeState(status:client.name+" · editor lacks range editing",client:client)
+        }
+        guard focus.editor && editable else {
+            quiet = QuietPeriod()
+            // Incoming previews are local and read-only. Skip unknown senders unless the text has an explicit zone.
+            guard prefs.bool(forKey:"nativeReading"), ["AXStaticText","AXTextArea","AXWebArea","AXTextField"].contains(focus.role),
+                  !focus.field.writable("AXValue"), !editable else { return ready }
+            let highlighted = focus.field.read("AXSelectedText") as? String ?? ""
+            let selection = highlighted.isEmpty && focus.role == "AXStaticText" ? focus.field.text("AXValue") : highlighted
+            guard !selection.isEmpty, selection.utf16.count <= 1000 else {
+                return focus.editor ? NativeState(status:client.name+" · editor is read-only",client:client) : ready
+            }
+            let person = client == .mail ? nil : focus.recipient()
+            let source = person.flatMap { rules.zone($0,client:client,saved:saved,useArea:area) }
+            guard let label = rules.incoming(selection,from:source,to:home), focus.current() else { return ready }
+            return NativeState(status:client.name + " · " + label,incoming:label,peer:person,client:client)
+        }
+        guard let range = focus.field.selection, range.length == 0,
+              let draft = focus.field.body, !draft.isEmpty, draft.utf16.count <= 12000,
+              draft.contains(where:{$0.isNumber}) else {
+            quiet = QuietPeriod()
+            return ready
+        }
+        var hasher = Hasher()
+        hasher.combine(draft); hasher.combine(home); hasher.combine(saved); hasher.combine(area)
+        let id = hasher.finalize()
+        guard quiet.ready(id,at:ProcessInfo.processInfo.systemUptime) else {
+            return (quiet.attempted == id || quiet.edited == id) ? previous : ready
+        }
+        // Address fields can settle later than the body. Retry slowly while text is unchanged.
+        let now = ProcessInfo.processInfo.systemUptime
+        if retryID == id && now < retryAt { return previous }
+        retryAt = now + 1.5
+        retryID = id
+        guard let peer = focus.recipient() else {
+            previous = NativeState(status:client.name + " · no single recipient",client:client)
+            return previous
+        }
+        func state(_ s:String) -> NativeState {
+            previous = NativeState(status:client.name+" · "+s,peer:peer,client:client)
+            return previous
+        }
+        guard let target = rules.zone(peer,client:client,saved:saved,useArea:area) else { return state("save this person’s zone") }
+        guard let patch = rules.patch(draft,caret:range.location,from:home,to:target) else { return state("no clear time to change") }
+        guard prefs.bool(forKey:"nativeEnabled"), prefs.bool(forKey:client.rawValue), AXIsProcessTrusted() else { return ready }
+        quiet.attempted = id
+        if focus.apply(patch,draft:draft,original:range,peer:peer) {
+            var result = Hasher()
+            result.combine(patch.updated); result.combine(home); result.combine(saved); result.combine(area)
+            quiet.edited = result.finalize()
+            previous = state("time added")
+        } else {
+            previous = state("draft changed or editor unsupported")
+        }
+        return previous
+    }
+}
+
+final class Automation: NSObject {
+    private let prefs = UserDefaults.standard
+    private let worker = DispatchQueue(label:"com.hourfold.accessibility",qos:.userInitiated)
+    private let observer = Observer()
+    private var timer:Timer?
+    private var busy = false
+    private var state = NativeState(status:"Waiting for a supported app")
+    var home:()->String = { TimeZone.current.identifier }
+    var display:(String?)->Void = { _ in }
+    var enabled:Bool { prefs.bool(forKey:"nativeEnabled") }
+    func start() {
+        prefs.register(defaults:["nativeEnabled":true,"nativeReading":true,"nativeArea":true,
+            Client.mail.rawValue:true,Client.messages.rawValue:true,Client.slack.rawValue:true])
+        timer = Timer.scheduledTimer(withTimeInterval:0.25,repeats:true) { [weak self] _ in self?.poll() }
+        timer?.tolerance = 0.04
+        poll()
+    }
+    private func update(_ next:NativeState) {
+        if state.incoming != next.incoming { display(next.incoming) }
+        state = next
+    }
+    private func poll() {
+        guard !busy else { return }
+        guard enabled, let app = NSWorkspace.shared.frontmostApplication,
+              let client = Client(rawValue:app.bundleIdentifier ?? ""), prefs.bool(forKey:client.rawValue),
+              AXIsProcessTrusted() else {
+            if state.client != nil {
+                update(NativeState(status:"Waiting for a supported app"))
+                worker.async { self.observer.reset() }
+            }
+            return
+        }
+        busy = true
+        let pid = app.processIdentifier, zone = home()
+        worker.async {
+            let next = autoreleasepool { self.observer.tick(client:client,pid:pid,home:zone,prefs:self.prefs) }
+            DispatchQueue.main.async {
+                self.busy = false
+                if self.enabled && self.prefs.bool(forKey:client.rawValue) && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid {
+                    self.update(next)
+                }
+            }
+        }
+    }
+    func attach(_ parent:NSMenu) {
+        let menu = NSMenu()
+        func row(_ title:String, _ action:Selector?, _ key:String? = nil) {
+            let r = menu.addItem(withTitle:title,action:action,keyEquivalent:"")
+            r.target = self
+            if let k = key { r.representedObject = k; r.state = prefs.bool(forKey:k) ? .on : .off }
+        }
+        let trusted = AXIsProcessTrusted()
+        let title = !enabled ? "Automatic drafts · paused" : trusted ? "Automatic drafts" : "Automatic drafts · setup required"
+        let root = parent.addItem(withTitle:title,action:nil,keyEquivalent:"")
+        root.submenu = menu
+        row("Enable automatic drafts",#selector(toggle(_:)),"nativeEnabled")
+        if !trusted { row("Allow Accessibility…",#selector(authorize)) }
+        else { row(enabled ? state.status : "Paused",nil) }
+        menu.addItem(.separator())
+        for c in Client.allCases { row(c.name,#selector(toggle(_:)),c.rawValue) }
+        row("Estimate from phone area codes",#selector(toggle(_:)),"nativeArea")
+        row("Show focused incoming times",#selector(toggle(_:)),"nativeReading")
+        menu.addItem(.separator())
+        row("Save a person’s time zone…",#selector(save))
+        let saved = prefs.dictionary(forKey:"nativePeople") as? [String:String] ?? [:]
+        if !saved.isEmpty {
+            let list = NSMenu()
+            let item = menu.addItem(withTitle:"Forget a person",action:nil,keyEquivalent:"")
+            item.submenu = list
+            for k in saved.keys.sorted() {
+                let pieces = k.split(separator:"|",maxSplits:1)
+                guard pieces.count == 2 else { continue }
+                let app = Client(rawValue:String(pieces[0]))?.name ?? "All apps"
+                let r = list.addItem(withTitle:"\(app) · \(pieces[1]) · \(saved[k]!)",action:#selector(forget(_:)),keyEquivalent:"")
+                r.target = self; r.representedObject = k
+            }
+        }
+    }
+    @objc func authorize() {
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        _ = AXIsProcessTrustedWithOptions([key:true] as CFDictionary)
+        NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+    @objc func toggle(_ sender:NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        prefs.set(!prefs.bool(forKey:key),forKey:key)
+        update(NativeState(status:"Waiting for a supported app"))
+        worker.async { self.observer.reset() }
+    }
+    @objc func forget(_ sender:NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        var saved = prefs.dictionary(forKey:"nativePeople") as? [String:String] ?? [:]
+        saved.removeValue(forKey:key)
+        prefs.set(saved,forKey:"nativePeople")
+    }
+    @objc func save() {
+        let alert = NSAlert()
+        alert.messageText = "Remember a time zone"
+        alert.informativeText = "Use the exact email, phone number or unique name shown in the conversation. Avoid shared names. Saved only on this Mac."
+        let view = NSView(frame:NSRect(x:0,y:0,width:390,height:112))
+        let who = NSTextField(frame:NSRect(x:0,y:43,width:390,height:24))
+        who.placeholderString = "Contact name, phone or email"
+        who.stringValue = state.peer ?? ""
+        let app = NSPopUpButton(frame:NSRect(x:0,y:80,width:390,height:26))
+        app.addItems(withTitles:Client.allCases.map{$0.name} + ["All apps (email or phone)"])
+        if let active = state.client { app.selectItem(withTitle:active.name) }
+        let zone = NSPopUpButton(frame:NSRect(x:0,y:4,width:390,height:26))
+        let zones = TimeZone.knownTimeZoneIdentifiers.sorted()
+        zone.addItems(withTitles:zones.map{$0.replacingOccurrences(of:"_",with:" ")})
+        zone.selectItem(at:zones.firstIndex(of:"America/New_York") ?? 0)
+        for control in [app as NSView,who,zone] { view.addSubview(control) }
+        alert.accessoryView = view
+        alert.window.initialFirstResponder = who
+        alert.addButton(withTitle:"Save")
+        alert.addButton(withTitle:"Cancel")
+        NSApp.activate(ignoringOtherApps:true)
+        while alert.runModal() == .alertFirstButtonReturn {
+            let i = app.indexOfSelectedItem
+            let scope = i == Client.allCases.count ? "*" : Client.allCases[i].rawValue
+            let id = NativeRules().key(who.stringValue)
+            guard Client.single(id) != nil, !id.contains("|"),
+                  scope != "*" || id.matches(#"^(?:\+\d{8,15}|[^ @]+@[^ @]+\.[^ @]+)$"#) else {
+                alert.informativeText = "Enter a single contact. For a display name, choose one app."
+                continue
+            }
+            var saved = prefs.dictionary(forKey:"nativePeople") as? [String:String] ?? [:]
+            saved[scope+"|"+id] = zones[zone.indexOfSelectedItem]
+            prefs.set(saved,forKey:"nativePeople")
+            break
+        }
+    }
+}

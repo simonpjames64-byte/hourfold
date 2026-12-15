@@ -8,9 +8,13 @@ Use consenting test accounts in different time zones. Inspect actual sent and re
 
 Add provider-specific profile fields when exposed, more city aliases with region disambiguation, and language-specific date tests. Investigate local context inference for bare hours only when the evidence distinguishes AM and PM. Keep manual saved zones above estimates. Add an optional local-only diagnostics view using counters without message content.
 
+## Validate automatic Mac drafts
+
+Check unsent drafts in Messages, Mail and Slack on each supported macOS and Slack version. Verify recipient tokens, group and channel exclusions, focus switches, undo, clipboard independence, quoted replies, app-specific toggles and revoked Accessibility access. Test a fresh installation and an upgrade. Only use consenting test contacts. Document which editors actually accept selected-text replacement.
+
 ## Additional clients
 
-Reuse the same conversion cases as a cross-platform contract. Validate additional browser editors individually, then prototype desktop integrations with clearly scoped permissions. Evaluate mobile keyboards, share actions and app-specific integrations per operating system. Document which clients can edit before send and which can only suggest text. Do not promise silent interception across all apps.
+Reuse the same conversion cases as a cross-platform contract. Validate additional browser editors individually, then extend verified native editor coverage. Evaluate mobile keyboards, share actions and app-specific integrations per operating system. Document which clients can edit before send and which can only suggest text. Do not promise silent interception across all apps.
 
 ## Commercial release
 

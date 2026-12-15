@@ -1,11 +1,11 @@
 # Hourfold
 
-A local-first scheduling assistant for Mac and Chrome. The Mac utility follows your time zone with permission and converts text on demand. The extension adds automatic edits and incoming notes in Gmail and WhatsApp Web. No account or backend. Source code is MIT licensed.
+A local-first scheduling assistant for Mac and Chrome. The Mac menu bar app can follow your time zone and automatically edit supported one-to-one drafts in Messages, Apple Mail and Slack. The extension adds automatic edits and incoming notes in Gmail and WhatsApp Web. No account or backend. Source code is MIT licensed.
 
 > **You type in Chicago** — Can we call tomorrow at 7pm?  
 > **Your contact in New York receives** — Can we call tomorrow at 7pm my time (8pm your time)?
 
-When you receive a message from that contact saying “Call at 4pm”, a separate note shows “4pm → 3pm your time”. The original message stays intact.
+In the browser, when you receive a message from that contact saying “Call at 4pm”, a separate note shows “4pm → 3pm your time”. The original message stays intact.
 
 ![Hourfold settings with the Chicago to New York preview](docs/settings.png)
 
@@ -13,7 +13,11 @@ When you receive a message from that contact saying “Call at 4pm”, a separat
 
 [Download for Apple silicon](https://github.com/simonpjames64-byte/hourfold/releases/latest/download/Hourfold-Mac.zip) · [Setup and build instructions](mac/README.md)
 
-Open Hourfold and click the clock with two arrows. Enable **Use device location** to follow your time zone using an offline map. Convert a message directly in the menu or pair with the Chrome extension. The Mac preview is ad hoc signed and not Apple-notarized. Downloaded copies may be blocked. The [boundary database](mac/NOTICE.txt) is separately licensed under ODbL.
+Open Hourfold and click the clock with two arrows. Enable **Use device location** to follow your time zone using an offline map. Choose **Automatic drafts → Allow Accessibility…** and approve Hourfold in System Settings. Under **Automatic drafts → Save a person’s time zone…**, save the ID your app shows. Type one time in a supported draft and pause briefly. Hourfold edits in place and leaves sending to you. [Compatibility, privacy and testing](mac/README.md#automatic-drafts). You can also convert a message in the menu or pair with Chrome.
+
+Live editor compatibility depends on the app version and its accessibility support. The automatic native adapters are experimental. Automated tests use simulated identities and private Mac text views.
+
+The Mac preview is ad hoc signed and not Apple-notarized. Downloaded copies may be blocked. The [boundary database](mac/NOTICE.txt) is separately licensed under ODbL.
 
 ## Try it in Chrome
 
@@ -31,7 +35,7 @@ The preview is a simulation. It works even while live processing is paused. The 
 - Incoming US zone abbreviations, GMT and UTC can work without a saved contact. ET, CT, MT and PT follow US seasonal changes. EST, EDT, CST, CDT, MST, MDT, PST and PDT use their literal US offsets. International uses of those abbreviations can differ.
 - Matching local times need no added wording. Outgoing messages with recognized existing zone labels, unsupported dates, ranges, ambiguous times, or missing recipients are generally left alone.
 
-## How contacts are resolved
+## How browser contacts are resolved
 
 1. A saved email or number takes priority. Store both separately if you use both channels.
 2. If a host exposes a recognized city through a supported profile location attribute, Hourfold can use it. These fields are often absent. No address book or private profile API is queried.

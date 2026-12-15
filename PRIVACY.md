@@ -1,6 +1,6 @@
 # Hourfold privacy notes
 
-Version 0.2.0
+Mac 0.3.0 · Chrome 0.2.0
 
 ## Chrome
 
@@ -17,3 +17,9 @@ Pause with the Active switch. Remove saved contacts in People. Uninstall from Ch
 Location is off by default. With your permission, Hourfold requests approximate positions from macOS Location Services. macOS manages the underlying positioning service. Hourfold resolves them locally with the bundled map. Hourfold does not send coordinates to a geocoder, write them to disk or maintain a location history. It keeps preferences and the last selected conversion zone in user defaults. Text entered into the converter is processed in memory. Copying a result places it on your system clipboard, where clipboard history tools or Universal Clipboard may access it.
 
 Pairing is optional. The Mac app writes the allowed extension ID and application path to ~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.hourfold.zone.json. It overwrites ~/Library/Application Support/Hourfold/current.json with the current zone and a timestamp. The helper rejects records older than 20 minutes. The file is removed on normal quit or Mac disconnection. Chrome requests only the zone using its optional native messaging permission, and falls back to browser time on connection failure or when its cached reading is over five minutes old. No message text, contacts or coordinates are sent across the bridge.
+
+## Automatic Mac drafts
+
+macOS Accessibility can grant broad control of other applications. Hourfold uses this permission for the frontmost supported app only, when enabled. It inspects the focused control, window title, relevant accessibility labels, draft text, recipient controls and selection. With incoming previews enabled, it can also read a focused static text item or selected read-only text. A preview may be visible in the menu bar when sharing your screen. Automatic edits become part of the normal draft and can be synced by the messaging provider.
+
+Processing stays on this Mac. Hourfold does not log keystrokes, store conversation histories, send messages or use the clipboard for automatic edits. Brief in-memory state includes a draft fingerprint and detected contact. The Mac user defaults store settings and the contact identifiers and time zones you choose to save. They are not encrypted separately. Delete entries using **Automatic drafts → Forget a person**. Disable individual apps or pause all automation in the same menu. To revoke the broader system permission, turn off Hourfold in macOS Accessibility settings.
