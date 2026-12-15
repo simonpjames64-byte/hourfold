@@ -74,7 +74,7 @@ struct NativeContext {
     }
     func recipient() -> String? {
         switch client {
-        case .slack: return client.peer(title:title,hints:hints)
+        case .slack, .teams: return client.peer(title:title,hints:hints)
         case .messages:
             if let id = client.peer(title:title,hints:hints) { return id }
             guard title.isEmpty || title.lowercased() == "messages" else { return nil }
@@ -100,7 +100,7 @@ struct NativeContext {
                 }
             }
             return client.peer(title:title,hints:labels)
-        case .mail:
+        case .mail, .outlook:
             return mailRecipient()
         }
     }
@@ -147,7 +147,7 @@ struct NativeContext {
         return client.peer(title:title,hints:[],mailTo:addresses)
     }
 
-    func apply(_ patch:Patch, draft:String, original:NSRange, peer:String) -> Bool {
+    func apply(_ patch:Patch, draft:String, original:NSRange, peer:String?) -> Bool {
         guard current(), recipient() == peer, current(), field.body == draft,
               field.selection == original, field.writable("AXSelectedTextRange"),
               field.writable("AXSelectedText"), field.select(patch.selection) else { return false }

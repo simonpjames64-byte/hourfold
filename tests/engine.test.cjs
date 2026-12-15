@@ -113,3 +113,40 @@ test("identity, location and area precedence", () => {
   assert.equal(resolve(id, {}, "", false), null);
   assert.equal(resolve("+44 20 7946 0000"), null);
 });
+for (const [input, expected, from] of [
+  ["Call at 7pm tomorrow?", "Call at 7pm Central time tomorrow?"],
+  ["Can we call at 7 tomorrow?", "Can we call at 7 Central time tomorrow?"],
+  ["Call tomorrow at 7:30?", "Call tomorrow at 7:30 Central time?"],
+  ["Dinner tomorrow at 7?", "Dinner tomorrow at 7pm Central time?"],
+  ["Call at 7pm?", "Call at 7pm Eastern time?", "America/New_York"],
+  ["Call at 7pm?", "Call at 7pm UTC+05:30?", "Asia/Kolkata"],
+  ["Call at 7pm?", "Call at 7pm UTC?", "Europe/London"],
+  ["Call at 7pm?", "Call at 7pm UTC-07:00?", "America/Phoenix"],
+  ["Call at 7pm ET", "Call at 7pm ET"],
+  ["Meet at 7pm Pacific time", "Meet at 7pm Pacific time"],
+  ["Call 7 people", "Call 7 people"],
+  ["Dinner for 7 guests", "Dinner for 7 guests"],
+  ["Tickets for 15", "Tickets for 15"],
+]) {
+  test("unknown recipient: " + input + " " + (from || ""), () => {
+    const options = { from: from || base.from, to: null };
+    assert.equal(run(input, options), expected);
+    assert.equal(run(expected, options), expected);
+  });
+}
+test("unknown sender never gets a made-up incoming zone", () => {
+  assert.equal(
+    run("Call at 7pm?", { incoming: true, from: undefined }),
+    "Call at 7pm?",
+  );
+});
+test("sender offset is calculated on the scheduled date", () => {
+  assert.equal(
+    run("Call tomorrow at 7pm", {
+      from: "Europe/London",
+      now: Date.parse("2026-03-28T14:00Z"),
+      to: null,
+    }),
+    "Call tomorrow at 7pm UTC+01:00",
+  );
+});

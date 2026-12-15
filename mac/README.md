@@ -1,6 +1,6 @@
 # Hourfold for macOS
 
-A native menu bar utility for macOS 13 or later. The prebuilt preview is for Apple silicon. It is locally signed and has not been notarized by Apple. macOS may block a downloaded copy. To build from source with Apple's Command Line Tools and Python 3, run `bash mac/build.sh` at the repository root. This downloads the pinned 2026f land boundaries and checks their SHA-256 before indexing. Allow several GB of memory for the one-time index build. The app runs offline after that.
+A native menu bar utility for macOS 13 or later. The prebuilt preview is for Apple silicon. It is locally signed and has not been notarized by Apple. macOS may block a downloaded copy. To build from source with Apple's Command Line Tools and Python 3, run `bash mac/build.sh` at the repository root. This downloads the pinned 2026f land boundaries and checks their SHA-256 before indexing. Allow several GB of memory for the one-time index build. Conversion and map lookup run offline. Connecting Slack profiles enables periodic read-only Slack API requests.
 
 ## Set up the menu bar
 
@@ -13,25 +13,39 @@ The app requests a kilometer-scale fix on enable, launch, wake, system time-zone
 ## Automatic drafts
 
 1. Open **Automatic drafts → Allow Accessibility…** in the menu bar. In **System Settings → Privacy & Security → Accessibility**, allow Hourfold. If needed, add the installed copy under Applications. Accessibility is a broad Mac permission. Recheck it after updating an ad hoc signed build.
-2. Choose **Automatic drafts → Save a person’s time zone…**. Pick one app and enter the exact visible name, number or email. Use **All apps** only for phone numbers and email. A detected address may prefill the field. Save again to change the zone. The desktop contact list is separate from Chrome and is stored in this Mac account.
-3. Type “Call tomorrow at 7pm?” in an unsent one-to-one draft with a saved person in another zone. Leave the cursor at the end for about a second. Look for both times before you send. Open **Automatic drafts** to check the status or disable an app. If the app cannot expose enough information, Hourfold skips the edit.
-4. Optionally enable **Open at login**. Neither location permission nor a Chrome connection is needed for automatic native drafts.
+2. Type “Call tomorrow at 7pm?” into an unsent supported draft. Leave the cursor at the end for about a second. When the recipient’s zone is unknown, Hourfold adds your own. No contact setup is needed.
+3. Check **Automatic drafts** for the latest status. Turn individual apps on or off, or pause all automation there. **Open at login** is optional.
+4. To override estimates, choose **Save a person’s time zone…**. Overrides are local to the Mac and separate from browser settings.
 
-| App | Recipient evidence | Limits |
-| --- | --- | --- |
-| Messages, including iMessage | A conversation title, labeled header or To token | Match the visible identifier. Selected North American phone area codes are an optional estimate. A named group can resemble an individual. |
-| Apple Mail | A single To address or token in the compose window | Detected Cc/Bcc and multiple addresses cause a skip. Some compose windows or token formats cannot be read. Save the email when exposed. |
-| Slack desktop | An identifiable DM window title or explicit direct-message label | Channels and conflicting names are skipped. Display names can collide across workspaces. Only save unique names. |
+| App | How Hourfold tries to identify someone |
+| --- | --- |
+| Messages, including iMessage | Conversation title, labeled header or To token. A phone number may also supply an area-code estimate. |
+| Apple Mail and Outlook | A single visible To token or address. Visible Cc, Bcc or multiple recipients lead to sender-only wording. |
+| Slack desktop | A direct-message window title or explicit DM label. Workspace and unique name must match for a Slack API estimate. |
+| Teams desktop | A recognizable chat title or direct-message label in the current Teams client. |
+| Gmail, Outlook Web, Teams Web and WhatsApp Web | Install the [Chrome extension](../README.md#chrome). These pages are outside native Accessibility monitoring. |
 
-Hourfold checks the focused editor in the foreground app approximately four times a second. It waits for a stable draft and replaces one unambiguous time using macOS Accessibility selected-text editing. It checks focus, recipient, selection and draft again before editing. It never uses the clipboard, simulates typing, triggers Send or delays a send. Sending immediately can beat the edit. Unsupported rich editors, changes to app labels, localized interfaces, multiple times, unknown recipients and ambiguous phrases can leave the text unchanged. The parser skips common quoted reply markers and signatures but cannot identify every format. Check the draft again if you change the date, recipient or context after an edit. To stop edits, uncheck **Enable automatic drafts**.
+Hourfold checks the focused editor in the foreground app approximately four times a second. It waits for a stable draft and replaces one unambiguous time using macOS Accessibility selected-text editing. It checks focus, recipient, selection and draft again before editing. It never uses the clipboard, simulates typing, triggers Send or delays a send. Sending immediately can beat the edit. Unsupported rich editors, changes to app labels, localized interfaces, multiple times and ambiguous phrases can leave the text unchanged. The parser skips common quoted reply markers and signatures but cannot identify every format. Check the draft again if you change the date, recipient or context after an edit. To stop edits, uncheck **Enable automatic drafts**.
 
-**Show focused incoming times** puts a local time next to the menu bar icon when an app exposes a focused read-only text item or selected message text. It does not scan full conversation histories. Mail requires an explicit supported zone for this preview. Relative dates without a reliable timestamp are skipped. A native preview never edits received text.
+**Show focused incoming times** puts a local time next to the menu bar icon when an app exposes a focused read-only text item or selected message text. It does not scan full conversation histories. Apple Mail and Outlook require an explicit supported zone for this preview. Relative dates without a reliable timestamp are skipped. A native preview never edits received text.
+
+## Optional automatic lookups
+
+**Apple Contacts.** Choose **Automatic drafts → Allow Apple Contacts…** and approve access. If you previously declined, enable Contacts in System Settings, then enable **Look up Apple Contacts** in Hourfold. The app searches for an exact email, phone or multi-word name. It prefers supported postal cities and then a consistent area-code estimate. Duplicate matches and conflicting recognized cities are skipped. Disable **Estimate from phone area codes** for more conservative behavior.
+
+**Slack.** A single Slack workspace can provide profile time zones. This is optional and may need workspace administrator approval.
+
+1. Create a workspace app using the included [Slack manifest](slack-manifest.json) at [Slack Apps](https://api.slack.com/apps). Its only requested bot scope is [users:read](https://docs.slack.dev/reference/scopes/users.read/). Install it in your workspace if authorized.
+2. Choose **Automatic drafts → Connect Slack profiles…**. Enter the bot token in the secure field on your Mac only. Never put it in a chat, issue or repository.
+3. Hourfold calls [auth.test](https://docs.slack.dev/reference/methods/auth.test/) and [users.list](https://docs.slack.dev/reference/methods/users.list/). It matches unique profile names in a matching workspace locally. It refreshes every four hours and stops using the directory after six hours without a successful refresh. A workspace with over 100 result pages is skipped. Select the Slack menu item to refresh or disconnect. Revoke the token in Slack if you no longer need it.
 
 ## Optional Chrome pairing
 
-1. Load or update the 0.2.0 Chrome extension, reload its tabs and open its settings. Under **Connect the Mac menu bar app**, copy the extension ID.
+1. Load or update the 0.4.0 Chrome extension, reload its tabs and open its settings. Under **Connect the Mac menu bar app**, copy the extension ID.
 2. Choose **Connect Chrome…** in the Hourfold menu and paste the ID. Only pair your own Hourfold extension. The app registers a native messaging host with Google Chrome for this Mac user.
 3. In extension settings choose **Use Mac time zone** and grant native messaging access. Leave **Your time zone** on Automatic. A manual override takes priority. Chrome checks every two minutes while running. Select **Refresh connection** for an immediate check.
+
+4. Optional Apple Contacts lookup for Chrome requires **Look up paired Chrome recipients** in the Mac Automatic drafts menu. Refresh the connection in Chrome after enabling it. With this setting, an email or phone number from the current draft can be sent to the paired native helper on this Mac. If the lookup has not finished by send time, the extension still uses available estimates or the sender label.
 
 If the app moves, disconnect both sides and pair again. Before deleting the app, disconnect in the Mac menu to remove the Chrome host registration and current zone file. Disconnect in the extension to remove its optional permission and cached zone. Quit Hourfold and turn off its login item before uninstalling.
 

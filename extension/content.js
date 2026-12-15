@@ -2,13 +2,35 @@
   "use strict";
   const { key, resolve, convert } = Hourfold;
   const gmail = location.hostname === "mail.google.com";
+  const outlook = location.hostname.startsWith("outlook.");
+  const teams = location.hostname.startsWith("teams.");
+  const email = gmail || outlook;
   const editorSelector = gmail
     ? '[contenteditable="true"][role="textbox"][g_editable="true"], [contenteditable="true"][aria-label="Message Body"]'
-    : '#main footer [contenteditable="true"][role="textbox"]';
+    : outlook
+      ? '[contenteditable="true"][aria-label*="message body" i], [contenteditable="true"][aria-label*="email body" i], [contenteditable="true"][id^="editorParent_"], [contenteditable="true"][data-lexical-editor][aria-label*="compose" i]'
+      : teams
+        ? '[contenteditable="true"][role="textbox"][aria-label*="type a message" i], [contenteditable="true"][role="textbox"][data-tid="ckeditor"], [data-tid="ckeditor"] [contenteditable="true"][role="textbox"], [data-tid="compose-box"] [role="textbox"][contenteditable="true"]'
+        : '#main footer [contenteditable="true"][role="textbox"]';
   const ignored =
-    "blockquote, .gmail_quote, .gmail_signature, .gmail_extra, [data-smartmail], [contenteditable=false], a, pre, code, [hidden]";
-  const composeRoot = (el) =>
-    el?.closest('.M9, [role="dialog"], .ip, form') || null;
+    'blockquote, .gmail_quote, .gmail_signature, .gmail_extra, [data-smartmail], [contenteditable=false], a, pre, code, [hidden], #Signature, #divRplyFwdMsg, [data-tid="quoted-message"], [data-testid="signature"], [id^="appendonsend"]';
+  function composeRoot(el) {
+    if (gmail) return el?.closest('.M9,[role="dialog"],.ip,form');
+    if (outlook || teams)
+      return (
+        el?.closest(
+          '[data-app-section="MailCompose"],[data-tid="compose-box"],[role="dialog"],[role="main"],main,form',
+        ) || document
+      );
+    return document;
+  }
+  const bodySelector = gmail
+    ? ".adn .a3s"
+    : outlook
+      ? '[aria-label="Message body" i]:not([contenteditable]), [data-app-section="MailReadCompose"] [role="document"]:not([contenteditable])'
+      : teams
+        ? '[data-tid="chat-pane-message"] [data-tid="message-body"],[data-tid="messageBodyContent"]'
+        : "#main .message-in .copyable-text span.selectable-text";
   let config,
     writing = false,
     timer;
@@ -20,15 +42,64 @@
     Date.now() >= config.macAt
       ? config.macZone
       : Intl.DateTimeFormat().resolvedOptions().timeZone);
-  function lookup(node, id) {
+  const macZones = new Map();
+  function lookup(node, id, warm = false) {
     const location =
       node?.getAttribute("data-location") ||
       node?.getAttribute("data-profile-location") ||
       "";
-    return resolve(id, config.contacts, location, config.area !== false)?.zone;
+    const exact = resolve(id, config.contacts, location, false);
+    if (exact) return exact.zone;
+    const hint =
+      node?.getAttribute("data-timezone") ||
+      node?.getAttribute("data-time-zone");
+    if (hint && hint.includes("/")) {
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: hint });
+        return hint;
+      } catch {}
+    }
+    const k = key(id || "");
+    if (
+      config.macEnabled &&
+      config.macContacts &&
+      /^(?:\+\d{8,15}|[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+)$/.test(k)
+    ) {
+      const old = macZones.get(k);
+      if (old && old.until > Date.now()) {
+        if (old.zone) return old.zone;
+      } else if (warm && k.length <= 150) {
+        if (macZones.size >= 32) macZones.delete(macZones.keys().next().value);
+        const item = { until: Date.now() + 60000 };
+        macZones.set(k, item);
+        chrome.runtime
+          .sendMessage({ action: "contact", id: k })
+          .then((reply) => {
+            if (reply?.zone && macZones.get(k) === item) {
+              item.zone = reply.zone;
+              schedule();
+            }
+          })
+          .catch(() => {});
+      }
+    }
+    return resolve(k, {}, location, config.area !== false)?.zone;
   }
-  function recipient(editor) {
-    if (!gmail) {
+  function recipient(editor, warm = false) {
+    if (teams) {
+      const people = document.querySelectorAll(
+        '[data-tid="chat-header"] [data-email],[data-tid="chat-title"][data-email],[data-tid="chat-header"][data-email]',
+      );
+      if (
+        people.length !== 1 ||
+        document.querySelector(
+          '[data-tid="channel-header"],[data-tid="group-chat-header"]',
+        )
+      )
+        return;
+      return lookup(people[0], people[0].dataset.email, warm);
+    }
+    if (!email) {
       const header = document.querySelector("#main header");
       if (
         !header ||
@@ -41,35 +112,60 @@
       );
       if (!name) return;
       const id = name.getAttribute("title") || name.textContent;
-      if (!/^\+?[\d\s().-]{8,}$/.test(id.trim())) return;
-      return lookup(name, id);
+      return lookup(name, id, warm);
     }
     const root = composeRoot(editor);
-    if (!root) return;
-    const chips = [
-      ...root.querySelectorAll(
-        '[data-hovercard-id*="@"], .vR [email], input[type="hidden"][name="to"], input[type="hidden"][name="cc"], input[type="hidden"][name="bcc"], [data-email*="@"]',
-      ),
-    ].filter((n) => !editor.contains(n) && !n.closest(".gmail_quote,.a3s"));
+    if (!root || root.querySelectorAll(editorSelector).length !== 1) return;
+    const selector = gmail
+      ? '[data-hovercard-id*="@"], .vR [email], input[type="hidden"][name="to"], input[type="hidden"][name="cc"], input[type="hidden"][name="bcc"], [data-email*="@"], [data-hovercard-owner-id*="@"]'
+      : '[data-app-section="MailCompose"] [data-email], [data-testid="recipient-pill"], [aria-label^="To" i] [email], [aria-label^="To" i] [title*="@"], [aria-label^="Cc" i] [title*="@"], [aria-label^="Bcc" i] [title*="@"], [data-email][role="option"]';
     const ids = new Map();
-    for (const chip of chips) {
+    for (const chip of root.querySelectorAll(selector)) {
+      if (
+        editor.contains(chip) ||
+        chip.closest(".gmail_quote,.a3s,[role=document]")
+      )
+        continue;
       const value =
         chip.dataset.hovercardId ||
+        chip.dataset.hovercardOwnerId ||
         chip.dataset.email ||
         chip.getAttribute("email") ||
-        chip.value;
+        chip.value ||
+        chip.title ||
+        chip.getAttribute("aria-label") ||
+        chip.textContent;
       const addresses = value?.match(/[^\s<>,;"]+@[^\s<>,;"]+/g) || [];
+      if (!addresses.length) return;
       for (const id of addresses) ids.set(key(id), chip);
     }
     if (ids.size !== 1) return;
     const [[id, node]] = ids;
-    return lookup(node, id);
+    return lookup(node, id, warm);
   }
+  function warmRecipient(e) {
+    if (
+      !config?.macContacts ||
+      config.enabled === false ||
+      config.outgoing === false
+    )
+      return;
+    const editor = e.target.closest?.(editorSelector);
+    if (editor) recipient(editor, true);
+  }
+  document.addEventListener("focusin", warmRecipient, true);
+  document.addEventListener("input", warmRecipient, true);
   function nodes(root) {
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const result = [];
     while (walk.nextNode()) {
       const n = walk.currentNode;
+      if (
+        outlook &&
+        root.querySelector("#divRplyFwdMsg")?.compareDocumentPosition(n) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      )
+        break;
       if (!n.parentElement.closest(ignored) && /\d/.test(n.data))
         result.push(n);
     }
@@ -87,7 +183,7 @@
     )
       return;
     const to = recipient(editor);
-    if (!to) return;
+
     const from = device();
     const changes = [];
     for (const n of nodes(editor)) {
@@ -118,7 +214,7 @@
     "keydown",
     (e) => {
       if (e.isComposing || e.key !== "Enter" || e.shiftKey || e.altKey) return;
-      if (gmail ? !(e.ctrlKey || e.metaKey) : e.ctrlKey || e.metaKey) return;
+      if (email ? !(e.ctrlKey || e.metaKey) : e.ctrlKey || e.metaKey) return;
       outgoing(e.target.closest(editorSelector));
     },
     true,
@@ -129,10 +225,14 @@
       const send = e.target.closest(
         gmail
           ? '[role="button"][data-tooltip^="Send ("], [role="button"][aria-label^="Send ("], [role="button"][aria-label="Send"]'
-          : '#main footer [data-icon="send"], #main footer button[aria-label="Send"], #main footer button:has([data-icon="send"])',
+          : outlook
+            ? 'button[aria-label="Send" i],button[aria-label^="Send (" i],button[title^="Send (" i],[role="button"][aria-label="Send" i]'
+            : teams
+              ? 'button[data-tid="sendMessageCommands-send"],button[data-tid="send-message-button"],button[aria-label="Send" i],button[aria-label^="Send (" i]'
+              : '#main footer [data-icon="send"], #main footer button[aria-label="Send"], #main footer button:has([data-icon="send"])',
       );
       if (!send) return;
-      const root = gmail ? composeRoot(send) : document;
+      const root = composeRoot(send);
       const editors = root?.querySelectorAll(editorSelector);
       if (editors?.length === 1) outgoing(editors[0]);
     },
@@ -145,6 +245,12 @@
     notes.clear();
   }
   function receivedAt(body) {
+    if (outlook || teams) {
+      const item = body.closest(
+        '[data-tid="chat-pane-message"],[role="listitem"],article',
+      );
+      return Date.parse(item?.querySelector("time[datetime]")?.dateTime || "");
+    }
     if (gmail) {
       const stamp = body.closest(".adn")?.querySelector(".g3[title]")?.title;
       if (stamp) return Date.parse(stamp.replace(/,?\s+at\s+/i, " "));
@@ -183,11 +289,7 @@
         notes.delete(body);
         scanned.delete(body);
       }
-    const bodies = document.querySelectorAll(
-      gmail
-        ? ".adn .a3s"
-        : "#main .message-in .copyable-text span.selectable-text",
-    );
+    const bodies = document.querySelectorAll(bodySelector);
     const to = device();
     for (const body of [...bodies].slice(-100)) {
       if (
@@ -195,12 +297,23 @@
         !body.getClientRects().length
       )
         continue;
+      if (
+        body.matches(editorSelector) ||
+        body.closest('[data-app-section="MailCompose"]')
+      )
+        continue;
       const sender = gmail
         ? body.closest(".adn").querySelector(".gD[email]")
-        : null;
-      const from = gmail
-        ? lookup(sender, sender?.getAttribute("email") || "")
-        : recipient(body);
+        : body
+            .closest('[data-tid="chat-pane-message"],[role="listitem"],article')
+            ?.querySelector("[data-email],[email]");
+      const from =
+        email || teams
+          ? lookup(
+              sender,
+              sender?.dataset.email || sender?.getAttribute("email") || "",
+            )
+          : recipient(body);
       const now = receivedAt(body);
       // Cache only identity, timestamp and zone metadata while a message is mounted.
       const signature = [from, to, now].join("|");
@@ -259,7 +372,7 @@
     new MutationObserver((records) => {
       for (const r of records) {
         const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-        const body = el?.closest(".a3s,span.selectable-text");
+        const body = el?.closest(bodySelector);
         if (body) scanned.delete(body);
       }
       schedule();
@@ -272,6 +385,12 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     config ||= {};
+    if (
+      "macContacts" in changes ||
+      "area" in changes ||
+      "macEnabled" in changes
+    )
+      macZones.clear();
     for (const [name, change] of Object.entries(changes))
       config[name] = change.newValue;
     scanned = new WeakMap();

@@ -111,6 +111,7 @@ final class App: NSObject, NSApplicationDelegate, CLLocationManagerDelegate, NSM
             self.item.button?.title = label.map { " " + $0 } ?? ""
         }
         automation.start()
+        SlackProfiles.shared.start()
         if CommandLine.arguments.contains("--request-access") && !AXIsProcessTrusted() {
             let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
             _ = AXIsProcessTrustedWithOptions([prompt:true] as CFDictionary)
@@ -208,7 +209,7 @@ final class App: NSObject, NSApplicationDelegate, CLLocationManagerDelegate, NSM
     }
     @objc func pair() {
         do {
-            if Bridge.paired { try Bridge.fm.removeItem(at:Bridge.manifest); Bridge.clear(); return }
+            if Bridge.paired { try Bridge.fm.removeItem(at:Bridge.manifest); defaults.removeObject(forKey:"browserContacts"); Bridge.clear(); return }
             let alert = NSAlert()
             alert.messageText = "Connect the Chrome extension"
             alert.informativeText = "Paste the extension ID shown in Hourfold’s Chrome preferences. Only your current time zone is shared."

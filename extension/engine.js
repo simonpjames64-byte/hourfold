@@ -176,6 +176,31 @@
     (h % 12 || 12) +
     (m ? ":" + String(m).padStart(2, "0") : "") +
     (h < 12 ? "am" : "pm");
+  // Use regional names where the English label is unambiguous in context.
+  // Elsewhere use the event's UTC offset, including fractional offsets and DST.
+  function senderLabel(zone, ms) {
+    const names = {
+      "America/Chicago": "Central time",
+      "America/Winnipeg": "Central time",
+      "America/New_York": "Eastern time",
+      "America/Toronto": "Eastern time",
+      "America/Detroit": "Eastern time",
+      "America/Denver": "Mountain time",
+      "America/Edmonton": "Mountain time",
+      "America/Los_Angeles": "Pacific time",
+    };
+    if (Object.hasOwn(names, zone)) return names[zone];
+    const mins = Math.round((wall(parts(ms, zone)) - ms) / 60000);
+    if (!mins) return "UTC";
+    const magnitude = Math.abs(mins);
+    return (
+      "UTC" +
+      (mins < 0 ? "-" : "+") +
+      String(Math.floor(magnitude / 60)).padStart(2, "0") +
+      ":" +
+      String(magnitude % 60).padStart(2, "0")
+    );
+  }
   function convert(
     text,
     { from, to, now = Date.now(), incoming = false } = {},
@@ -183,7 +208,7 @@
     const edits = [];
     const unchanged = { text, edits };
     if (
-      !to ||
+      (!to && (incoming || !from)) ||
       text.length > 12000 ||
       /\b(?:my time|your time|local time|their time|our time|time zone|eastern|central|pacific|mountain|london time|noon|midnight)\b|https?:\/\/|\d\s*[-–—]\s*\d/i.test(
         text,
@@ -233,7 +258,7 @@
         continue;
       if (!incoming && zoneToken) continue;
       const source = zoneToken ? named[zoneToken] : from;
-      if (source == null || source === to) continue;
+      if (source == null || source === "" || source === to) continue;
       h = Number(h);
       if (mer && (h < 1 || h > 12)) continue;
       if (
@@ -271,6 +296,46 @@
             text,
           );
         if (
+          !am &&
+          !pm &&
+          !to &&
+          !incoming &&
+          /\b(?:call|meet|chat|talk|sync|appointment|available|free)\b/i.test(
+            text,
+          ) &&
+          /\b(?:at|around|by)\s*$/i.test(prefix) &&
+          /^(?:\s+(?:tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday))?\s*[?!.]?\s*$/i.test(
+            tail,
+          )
+        ) {
+          const date = dateFor(text, dateOf(parts(now, source)));
+          if (date !== null) {
+            const a = instant(
+              date + ((h % 12) * 60 + Number(min || 0)) * 60000,
+              source,
+            );
+            const b = instant(
+              date + (((h % 12) + 12) * 60 + Number(min || 0)) * 60000,
+              source,
+            );
+            if (
+              a !== null &&
+              b !== null &&
+              senderLabel(source, a) === senderLabel(source, b)
+            ) {
+              const label = senderLabel(source, a);
+              edits.push({
+                start: m.index,
+                end: m.index + raw.length,
+                raw,
+                label,
+                replacement: raw + " " + label,
+              });
+            }
+          }
+          continue;
+        }
+        if (
           am === pm ||
           (am && h === 12) ||
           (pm && h === 12 && /\b(?:night|tonight)\b/i.test(text))
@@ -288,6 +353,17 @@
       const local = date + (h * 60 + Number(min || 0)) * 60000;
       const ms = fixed ? local - source * 3600000 : instant(local, source);
       if (ms === null) continue;
+      if (!to) {
+        const label = senderLabel(source, ms);
+        edits.push({
+          start: m.index,
+          end: m.index + raw.length,
+          raw,
+          label,
+          replacement: clock(h, Number(min || 0)) + " " + label,
+        });
+        continue;
+      }
       const target = parts(ms, to);
       if (wall(target) === local) continue;
       const shift = (dateOf(target) - date) / day;

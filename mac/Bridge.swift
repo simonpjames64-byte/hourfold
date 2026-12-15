@@ -35,13 +35,23 @@ enum Bridge {
         let count = Int(prefix.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) })
         guard count > 0, count < 256, let data = try? input.read(upToCount: count),
               let request = try? JSONSerialization.jsonObject(with: data) as? [String:String],
-              request == ["action":"zone"] else { return }
+              request["action"] == "zone" || request["action"] == "contact" else { return }
         var reply = Data("{}".utf8)
-        if let cached = try? Data(contentsOf: cache),
+        let prefs = UserDefaults.standard
+        let contacts = prefs.bool(forKey:"useDirectory") && prefs.bool(forKey:"browserContacts") && People.allowed
+        if request["action"] == "contact" {
+            if contacts, let id = request["id"], id.count <= 150, id.matches(#"^(?:\+\d{8,15}|[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+)$"#) {
+                let rules = NativeRules()
+                let area = (prefs.object(forKey:"nativeArea") as? Bool ?? true) && request["area"] == "yes"
+                if let z = People.zone(id:id,people:People.records(id),rules:rules,area:area) {
+                    reply = try! JSONSerialization.data(withJSONObject:["zone":z])
+                }
+            }
+        } else if let cached = try? Data(contentsOf: cache),
            let record = try? JSONSerialization.jsonObject(with: cached) as? [String:Any],
            let at = record["at"] as? Double, (0..<1200).contains(Date().timeIntervalSince1970-at),
            let zone = record["zone"] as? String, TimeZone(identifier: zone) != nil {
-            reply = try! JSONSerialization.data(withJSONObject: ["zone":zone])
+            reply = try! JSONSerialization.data(withJSONObject: ["zone":zone,"contacts":contacts])
         }
         var n = UInt32(reply.count).littleEndian
         FileHandle.standardOutput.write(Data(bytes: &n, count: 4) + reply)

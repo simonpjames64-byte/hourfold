@@ -1,61 +1,50 @@
 # Hourfold
 
-A local-first scheduling assistant for Mac and Chrome. The Mac menu bar app can follow your time zone and automatically edit supported one-to-one drafts in Messages, Apple Mail and Slack. The extension adds automatic edits and incoming notes in Gmail and WhatsApp Web. No account or backend. Source code is MIT licensed.
+Hourfold adds time zones to scheduling messages as you write. No saved contacts are required. Draft processing stays on the device and Hourfold never initiates a send.
 
-> **You type in Chicago** — Can we call tomorrow at 7pm?  
-> **Your contact in New York receives** — Can we call tomorrow at 7pm my time (8pm your time)?
+| You type in Chicago | What a supported outgoing draft shows |
+| --- | --- |
+| Call tomorrow at 7pm? | **Known New York recipient** · Call tomorrow at 7pm my time (8pm your time)? |
+| Call tomorrow at 7pm? | **Unknown recipient or group** · Call tomorrow at 7pm Central time? |
+| Can we call at 7 tomorrow? | **Unknown recipient** · Can we call at 7 Central time tomorrow? |
 
-In the browser, when you receive a message from that contact saying “Call at 4pm”, a separate note shows “4pm → 3pm your time”. The original message stays intact.
+If the other person's time is known and identical, Hourfold leaves it alone. For an unknown recipient, common North American zones get a regional label. Other zones use the event’s UTC offset, including daylight saving changes. A bare hour can get a sender label without inventing AM or PM. Ambiguous conversions are skipped.
 
-![Hourfold settings with the Chicago to New York preview](docs/settings.png)
+## Get started
 
-## Mac menu bar app
+| Client | Apps | How it works |
+| --- | --- | --- |
+| [Mac menu bar app](https://github.com/simonpjames64-byte/hourfold/releases/latest/download/Hourfold-Mac.zip) | Messages including iMessage, Apple Mail, Outlook, Slack, Teams | After a short typing pause, edits one time in a supported focused draft. Requires Accessibility permission. |
+| [Chrome extension](https://github.com/simonpjames64-byte/hourfold/releases/latest/download/hourfold-chrome.zip) | Gmail, Outlook Web, Teams Web, WhatsApp Web | Checks supported Send clicks and keyboard shortcuts. No Mac app required. |
 
-[Download for Apple silicon](https://github.com/simonpjames64-byte/hourfold/releases/latest/download/Hourfold-Mac.zip) · [Setup and build instructions](mac/README.md)
+**Developer preview.** Synthetic fixtures and private Mac text views exercise these integrations. Actual delivery and compatibility with each live app version are unverified. Host markup, accessibility controls, localization, fast sends and rich formatting can prevent edits. Review important appointments before sending.
 
-Open Hourfold and click the clock with two arrows. Enable **Use device location** to follow your time zone using an offline map. Choose **Automatic drafts → Allow Accessibility…** and approve Hourfold in System Settings. Under **Automatic drafts → Save a person’s time zone…**, save the ID your app shows. Type one time in a supported draft and pause briefly. Hourfold edits in place and leaves sending to you. [Compatibility, privacy and testing](mac/README.md#automatic-drafts). You can also convert a message in the menu or pair with Chrome.
+### Mac
 
-Live editor compatibility depends on the app version and its accessibility support. The automatic native adapters are experimental. Automated tests use simulated identities and private Mac text views.
+Download the Mac ZIP, unzip it and place Hourfold.app in Applications. Open Hourfold and click the clock with two arrows. Under **Automatic drafts**, allow Accessibility. Try an unsent draft with a scheduling time and pause for about a second. Use **Open at login** to keep Hourfold available.
 
-The Mac preview is ad hoc signed and not Apple-notarized. Downloaded copies may be blocked. The [boundary database](mac/NOTICE.txt) is separately licensed under ODbL.
+Contacts, Slack profiles and travel detection are optional. Without them, the sender label still works. The Apple silicon build requires macOS 13 or later. It is locally signed and has not been notarized by Apple. Downloaded copies may be blocked. See [Mac setup and build instructions](mac/README.md).
 
-## Try it in Chrome
+### Chrome
 
-1. [Download the extension ZIP](https://github.com/simonpjames64-byte/hourfold/releases/latest/download/hourfold-chrome.zip) and unzip it. Alternatively, clone this repository and use the `extension` folder.
-2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select the folder containing `manifest.json`. Keep that folder in place.
-3. Check the live preview that opens. The sender defaults to your computer's time zone, or the paired Mac's zone in Automatic mode. Under **People**, enter your contact’s email address or full phone number and city or IANA time zone. Choose **Save**. Reuse the same identifier to change it.
-4. Refresh any Gmail and WhatsApp Web tabs already open. Test first with a trusted contact. Use the normal Send button or keyboard shortcut. To pause or change settings, click the Hourfold extension icon.
+1. Unzip the Chrome package. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`. Alternatively, use this repository’s `extension` folder.
+2. For an existing unpacked installation, update the files in the same folder, click **Reload**, then approve the expanded site access if Chrome asks. Keeping the same folder helps retain settings and the extension ID.
+3. Refresh open mail and chat tabs. In the preview, select **Unknown zone** as the destination to try the fallback. Saving a contact is optional.
+4. Use your usual Send gesture. The extension can also show a local time below a received message when the source zone is known. It does not edit received text.
 
-The preview is a simulation. It works even while live processing is paused. The extension never initiates a send or edits an already-delivered message.
+![Extension settings and conversion preview](docs/settings.png)
 
-## What the prototype understands
+## How zones are chosen
 
-- English times such as “7pm”, “7:30 PM”, “at 19:15”, “7 tomorrow morning” and “dinner at 7”. A bare “call at 7 tomorrow” stays unchanged because both AM and PM are plausible. Inference uses words in the same text segment, without saving conversation history.
-- Today, tonight, tomorrow and full weekday names. A weekday means the next occurrence including today. Unqualified times use the sender's current calendar day, or the message date for incoming text when available. Different dates get an explicit destination day and date. The browser's time-zone data handles daylight saving changes. Repeated and nonexistent source times are skipped.
-- Incoming US zone abbreviations, GMT and UTC can work without a saved contact. ET, CT, MT and PT follow US seasonal changes. EST, EDT, CST, CDT, MST, MDT, PST and PDT use their literal US offsets. International uses of those abbreviations can differ.
-- Matching local times need no added wording. Outgoing messages with recognized existing zone labels, unsupported dates, ranges, ambiguous times, or missing recipients are generally left alone.
-
-## How browser contacts are resolved
-
-1. A saved email or number takes priority. Store both separately if you use both channels.
-2. If a host exposes a recognized city through a supported profile location attribute, Hourfold can use it. These fields are often absent. No address book or private profile API is queried.
-3. Selected US and Canadian area codes provide a rough fallback for visible numbers. Mobile numbers travel. Turn this off in Preferences if you need certainty. A ten-digit local number is treated as North American.
-
-Gmail needs one identifiable recipient. WhatsApp Web needs a one-to-one chat with a **phone number visible in the header**. Name-only chats are skipped for contact lookup. The prototype does not map display names to people.
-
-## Reliability and privacy
-
-This is an unpacked developer preview. Automated browser tests use offline replicas of the relevant page elements. Live Gmail and WhatsApp delivery has **not** been verified. Host markup, language, custom keyboard behavior, rich-text editor state, or early send handlers can cause missed edits. Multi-recipient detection depends on visible recipient markup. Group conversations, scheduled sends, split formatting, historical message dates and complex prose are outside the reliable scope. Always verify important appointments.
-
-Read the [privacy and permissions notes](PRIVACY.md). Uninstall the extension to clear local extension storage. Delete individual entries with **Remove**.
+- Sender time comes from the device, the optional Mac location lookup or a browser override.
+- The Mac app checks optional saved overrides, matching Slack profiles, Apple Contacts and supported phone area codes. Browser integrations can use saved overrides, available page metadata, optional paired Mac contact lookups and area codes. A phone area code or postal address is an estimate. People move and travel.
+- Unresolved recipients and detected multiple recipients get a sender-only label. Group detection depends on what the editor exposes. A named group or shared display name can resemble an individual.
+- Hourfold recognizes English scheduling phrases, explicit AM/PM, contextual phrases such as “dinner at 7”, 24-hour times, today, tomorrow and weekday names. Unsupported dates, ranges, existing time-zone labels and ambiguous clock transitions can be skipped. Incoming previews need a known source zone or a supported explicit zone. Check [privacy and permissions](PRIVACY.md).
 
 ## Development
 
-- `extension/engine.js` contains the pure contact resolver, English parser and wall-clock conversion. It returns text edits with offsets. Reuse it in future clients.
-- `extension/content.js` handles each site's draft, send gestures and incoming notes. The extension runs in matching tabs only.
-- `extension/settings.*` handles local preferences, contacts and an interactive preview. `worker.js` opens settings on install or toolbar click.
-- Run `node --test tests/engine.test.cjs` with Node 22. No dependencies are required.
-- For browser fixtures, install Playwright locally with `npm install --no-save --package-lock=false playwright-core@1.53.1`, then run `npx playwright-core install chromium` and `node tests/browser.cjs`. To use an existing Chrome for Testing executable, set `CHROME_PATH`. Tests launch a disposable profile, intercept page requests and use fictional data.
-- Before expanding distribution, validate sent copies in real test accounts, test localized editors and screen readers, audit ambiguous phrases, and add regression fixtures for host changes. See [platform roadmap](docs/ROADMAP.md).
+The shared engine is in `extension/engine.js`. Browser adapters live in `extension/content.js`. Mac integrations and diagnostics are in `mac/`. Source code is [MIT licensed](LICENSE). The [offline boundary data](mac/NOTICE.txt) is separately licensed under ODbL.
 
-[MIT license](LICENSE)
+- Run `node --test tests/engine.test.cjs` with Node 22.
+- For offline browser fixtures, install `npm install --no-save --package-lock=false playwright-core@1.53.1`, then run `npx playwright-core install chromium` and `node tests/browser.cjs`. Set `CHROME_PATH` to use an existing Chrome for Testing executable.
+- On macOS run `bash mac/build.sh` and `build/Hourfold.app/Contents/MacOS/Hourfold --self-test`. The tests use synthetic identities and never query your personal contacts or Slack workspace.

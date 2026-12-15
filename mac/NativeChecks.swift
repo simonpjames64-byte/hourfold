@@ -57,6 +57,37 @@ func checkNativeIntegrations() {
     }
     let reply = "Call at 7pm?\nOn Monday Pat wrote:\nCall at 3pm."
     check(rules.patch(reply,caret:12,from:central,to:east)?.updated == "Call at 7pm my time (8pm your time)?\nOn Monday Pat wrote:\nCall at 3pm.","preserve reply history")
+    let outlook = Client.outlook, teams = Client.teams
+    check(outlook.editor(role:"AXTextArea",label:"Message body",subrole:""),"Outlook compose")
+    check(!outlook.editor(role:"AXTextField",label:"Subject",subrole:""),"Outlook subject")
+    check(teams.editor(role:"AXTextArea",label:"Type a message",subrole:""),"Teams compose")
+    check(!teams.editor(role:"AXTextArea",label:"Search",subrole:""),"Teams search")
+    check(teams.peer(title:"Chat | Alex Smith | Microsoft Teams",hints:[]) == "Alex Smith","Teams DM")
+    check(teams.peer(title:"General | Microsoft Teams",hints:[]) == nil,"Teams channel")
+    check(outlook.peer(title:"",hints:[],mailTo:["unknown@example.com"]) == "unknown@example.com","Outlook token")
+    for c in Client.allCases {
+        let draft = "Call at 7pm?"
+        check(rules.patch(draft,caret:draft.utf16.count,from:central,to:"")?.updated == "Call at 7pm Central time?",c.name+" sender fallback")
+    }
+    check(rules.patch("Call at 7 tomorrow?",caret:19,from:central,to:"")?.updated == "Call at 7 Central time tomorrow?","bare hour")
+    let one = PersonDetails(names:["Alex Smith"],phones:["+12125550100"],emails:["alex@example.com"],cities:["Seattle"])
+    let two = PersonDetails(names:["Alex Smith"],phones:["+12125550101"],emails:[],cities:[])
+    func lookup(_ id:String, _ people:[PersonDetails], _ area:Bool = true) -> String? {
+        People.zone(id:id,people:people,rules:rules,area:area)
+    }
+    check(lookup("Alex Smith",[one]) == "America/Los_Angeles","Apple postal city before area")
+    check(lookup("Alex Smith",[one,two]) == nil,"name collision")
+    check(lookup("Alex Smith",[two]) == east,"contact phone fallback")
+    check(lookup("Alex Smith",[two],false) == nil,"contact estimates off")
+    check(lookup("Alex@example.com",[one,two]) == "America/Los_Angeles","email match")
+    check(lookup("Alex",[one]) == nil,"partial name")
+    var slackDirectory = SlackIndex(workspace:"Acme")
+    let window = "Alex Smith (DM) - Acme - Slack"
+    slackDirectory.add(["tz":east,"profile":["display_name":"Alex Smith","real_name":"Alex Smith"]])
+    check(slackDirectory.zone("alex smith",title:window) == east,"Slack user tz")
+    check(slackDirectory.zone("alex smith",title:"Alex Smith (DM) - Other - Slack") == nil,"workspace boundary")
+    slackDirectory.add(["tz":central,"real_name":"Alex Smith"])
+    check(slackDirectory.zone("alex smith",title:window) == nil,"Slack duplicate names")
     var q = QuietPeriod()
     check(!q.ready(1,at:0) && !q.ready(1,at:0.3) && q.ready(1,at:0.7),"typing pause")
     q.attempted = 1; q.edited = 2

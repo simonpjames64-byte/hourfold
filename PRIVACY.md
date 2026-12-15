@@ -1,25 +1,27 @@
 # Hourfold privacy notes
 
-Mac 0.3.0 · Chrome 0.2.0
+Mac and Chrome 0.4.0
+
+## Drafts and received messages
+
+Conversion runs on the device. There is no Hourfold backend, analytics or remote inference. Hourfold does not initiate sends, log keystrokes or keep a message archive. A change becomes part of your draft, which your messaging provider can store or sync. Sent text reveals your time zone or offset and may reveal a recipient’s offset. A preview can be visible during screen sharing.
+
+## Mac
+
+Accessibility is a broad macOS permission. Hourfold uses it for the frontmost enabled app among Messages, Mail, Outlook, Teams and Slack. It inspects focused controls, labels, titles, relevant recipient fields, selection and draft text. Incoming previews may also inspect focused read-only text or selected text. Automatic editing uses selected-text replacement. The separate manual converter only writes to the clipboard when you choose Copy.
+
+The app keeps brief state in memory including a draft fingerprint and detected recipient. User defaults store settings, optional saved contact identifiers and their time zones. Use **Automatic drafts → Forget a person** to remove overrides. Pause automation, turn off individual apps or disable incoming previews from the same menu. Revoke system permissions in Privacy & Security.
+
+**Location.** Off by default. With permission, Hourfold requests approximate positions from macOS and uses an offline map. Hourfold does not save coordinates, maintain a location history or call a geocoding service. macOS manages its underlying location service.
+
+**Apple Contacts.** Optional. A matching person’s names, emails, phone numbers and postal cities are processed locally. Hourfold queries candidate contact cards for a specific identifier. It does not copy the address book to disk or upload it. Turning the feature off stops further queries.
+
+**Slack profiles.** Optional. Only after connecting, the app stores a bot token in macOS Keychain and contacts Slack’s API to verify the workspace and fetch paginated member profiles. Slack sees standard request information and the authorization credential. The API can return more profile fields than Hourfold uses. Hourfold keeps only a workspace name, a name-to-zone index and duplicate markers in memory. Drafts, selected conversation names and Apple Contacts are never sent to Slack by the lookup. Disconnect in Hourfold to stop refreshes and remove the local token. Disconnect before deleting the app. Revoke workspace authorization separately in Slack.
 
 ## Chrome
 
-Hourfold reads draft text, visible message text, sender and recipient identifiers, available profile location fields and message timestamps in matching Gmail and WhatsApp Web tabs. It uses the device time zone unless you choose another. Conversion runs in the browser. The extension has no server, analytics, external requests, cloud inference or remote code.
+Chrome site access covers Gmail, WhatsApp Web and the Outlook and Teams hosts listed in the [manifest](extension/manifest.json). The extension examines relevant draft, message, contact, profile and date fields. Incoming notes are rendered in the page and may be observable by that site. There is no remote code. Chrome local storage holds settings, optional contact identifiers and overrides. These are readable within your browser profile and shared across matching accounts in that profile. Delete overrides under People or uninstall to clear extension storage.
 
-Chrome extension local storage holds settings, saved identifiers and time zones. Optional Mac pairing also caches the latest zone and its refresh time. Contact identifiers are stored in readable form in your browser profile. This is not a separate encrypted vault. No message history, preview text, inferred locations, or conversion log is saved by Hourfold. Contact data is shared by the matching tabs in the same browser profile, including different signed-in accounts.
+**Mac pairing.** Optional native messaging permits one paired extension ID. The Mac writes the host path and ID to ~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.hourfold.zone.json. It overwrites ~/Library/Application Support/Hourfold/current.json with the current zone and timestamp. Records over 20 minutes old are rejected. The file is removed on normal quit or disconnection. Chrome caches the latest zone and refresh time, ignoring readings older than five minutes.
 
-The extension needs alarms for periodic updates, local storage and content script access on mail.google.com and web.whatsapp.com. It does not request access to other sites, system contacts, clipboard or browsing history. Local annotations are rendered in the host page and can be observed by that page. Outgoing conversions become part of the draft and the sent message, so the service and recipients can see them. Recipients may infer your time offset. Your email or chat provider handles drafts and messages under its own policies.
-
-Pause with the Active switch. Remove saved contacts in People. Uninstall from Chrome to remove the extension's local settings and contacts. Removing the extension cannot recall sent text.
-
-## Mac menu bar app
-
-Location is off by default. With your permission, Hourfold requests approximate positions from macOS Location Services. macOS manages the underlying positioning service. Hourfold resolves them locally with the bundled map. Hourfold does not send coordinates to a geocoder, write them to disk or maintain a location history. It keeps preferences and the last selected conversion zone in user defaults. Text entered into the converter is processed in memory. Copying a result places it on your system clipboard, where clipboard history tools or Universal Clipboard may access it.
-
-Pairing is optional. The Mac app writes the allowed extension ID and application path to ~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.hourfold.zone.json. It overwrites ~/Library/Application Support/Hourfold/current.json with the current zone and a timestamp. The helper rejects records older than 20 minutes. The file is removed on normal quit or Mac disconnection. Chrome requests only the zone using its optional native messaging permission, and falls back to browser time on connection failure or when its cached reading is over five minutes old. No message text, contacts or coordinates are sent across the bridge.
-
-## Automatic Mac drafts
-
-macOS Accessibility can grant broad control of other applications. Hourfold uses this permission for the frontmost supported app only, when enabled. It inspects the focused control, window title, relevant accessibility labels, draft text, recipient controls and selection. With incoming previews enabled, it can also read a focused static text item or selected read-only text. A preview may be visible in the menu bar when sharing your screen. Automatic edits become part of the normal draft and can be synced by the messaging provider.
-
-Processing stays on this Mac. Hourfold does not log keystrokes, store conversation histories, send messages or use the clipboard for automatic edits. Brief in-memory state includes a draft fingerprint and detected contact. The Mac user defaults store settings and the contact identifiers and time zones you choose to save. They are not encrypted separately. Delete entries using **Automatic drafts → Forget a person**. Disable individual apps or pause all automation in the same menu. To revoke the broader system permission, turn off Hourfold in macOS Accessibility settings.
+**Paired contact lookup.** Separately opt in on the Mac. The extension can pass a recipient email or phone number to the local native helper while composing. The helper returns only a zone when available. No message body or contact card crosses the bridge. The extension caches up to 32 identifiers and lookup results in tab memory with a one-minute validity window. Disconnect on both sides to remove the host registration and Chrome’s optional permission.

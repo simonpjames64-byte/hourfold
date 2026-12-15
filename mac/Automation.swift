@@ -42,8 +42,8 @@ private final class Observer {
             guard !selection.isEmpty, selection.utf16.count <= 1000 else {
                 return focus.editor ? NativeState(status:client.name+" · editor is read-only",client:client) : ready
             }
-            let person = client == .mail ? nil : focus.recipient()
-            let source = person.flatMap { rules.zone($0,client:client,saved:saved,useArea:area) }
+            let person = (client == .mail || client == .outlook) ? nil : focus.recipient()
+            let source = person.flatMap { rules.automaticZone($0,client:client,saved:saved,useArea:area,title:focus.title) }
             guard let label = rules.incoming(selection,from:source,to:home), focus.current() else { return ready }
             return NativeState(status:client.name + " · " + label,incoming:label,peer:person,client:client)
         }
@@ -64,15 +64,12 @@ private final class Observer {
         if retryID == id && now < retryAt { return previous }
         retryAt = now + 1.5
         retryID = id
-        guard let peer = focus.recipient() else {
-            previous = NativeState(status:client.name + " · no single recipient",client:client)
-            return previous
-        }
+        let peer = focus.recipient()
         func state(_ s:String) -> NativeState {
             previous = NativeState(status:client.name+" · "+s,peer:peer,client:client)
             return previous
         }
-        guard let target = rules.zone(peer,client:client,saved:saved,useArea:area) else { return state("save this person’s zone") }
+        let target = peer.flatMap { rules.automaticZone($0,client:client,saved:saved,useArea:area,title:focus.title) } ?? ""
         guard let patch = rules.patch(draft,caret:range.location,from:home,to:target) else { return state("no clear time to change") }
         guard prefs.bool(forKey:"nativeEnabled"), prefs.bool(forKey:client.rawValue), AXIsProcessTrusted() else { return ready }
         quiet.attempted = id
@@ -80,7 +77,7 @@ private final class Observer {
             var result = Hasher()
             result.combine(patch.updated); result.combine(home); result.combine(saved); result.combine(area)
             quiet.edited = result.finalize()
-            previous = state("time added")
+            previous = state(target.isEmpty ? "your zone added" : "both times added")
         } else {
             previous = state("draft changed or editor unsupported")
         }
@@ -100,7 +97,7 @@ final class Automation: NSObject {
     var enabled:Bool { prefs.bool(forKey:"nativeEnabled") }
     func start() {
         prefs.register(defaults:["nativeEnabled":true,"nativeReading":true,"nativeArea":true,
-            Client.mail.rawValue:true,Client.messages.rawValue:true,Client.slack.rawValue:true])
+            Client.outlook.rawValue:true, Client.teams.rawValue:true, Client.mail.rawValue:true,Client.messages.rawValue:true,Client.slack.rawValue:true])
         timer = Timer.scheduledTimer(withTimeInterval:0.25,repeats:true) { [weak self] _ in self?.poll() }
         timer?.tolerance = 0.04
         poll()
@@ -148,6 +145,12 @@ final class Automation: NSObject {
         else { row(enabled ? state.status : "Paused",nil) }
         menu.addItem(.separator())
         for c in Client.allCases { row(c.name,#selector(toggle(_:)),c.rawValue) }
+        menu.addItem(.separator())
+        row(People.allowed ? "Look up Apple Contacts" : "Allow Apple Contacts…", #selector(contacts), People.allowed ? "useDirectory" : nil)
+        if People.allowed && prefs.bool(forKey:"useDirectory") && Bridge.paired {
+            row("Look up paired Chrome recipients",#selector(toggle(_:)),"browserContacts")
+        }
+        row(SlackProfiles.shared.status, #selector(slackProfiles))
         row("Estimate from phone area codes",#selector(toggle(_:)),"nativeArea")
         row("Show focused incoming times",#selector(toggle(_:)),"nativeReading")
         menu.addItem(.separator())
@@ -166,6 +169,8 @@ final class Automation: NSObject {
             }
         }
     }
+    @objc func contacts() { People.request() }
+    @objc func slackProfiles() { SlackProfiles.shared.configure() }
     @objc func authorize() {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([key:true] as CFDictionary)

@@ -1,17 +1,34 @@
 {
   "manifest_version": 3,
-  "name": "Hourfold • Local time for conversations",
-  "version": "0.2.0",
-  "description": "Add both local times to one-to-one plans in Gmail and WhatsApp Web. All processing stays on this device.",
+  "name": "Hourfold \u2022 Local time for conversations",
+  "version": "0.4.0",
+  "description": "Add local times to plans in Gmail, Outlook, Teams and WhatsApp Web. Unknown recipients see your time zone.",
   "permissions": ["storage", "alarms"],
   "optional_permissions": ["nativeMessaging"],
-  "icons": { "16": "16.png", "48": "48.png", "128": "128.png" },
-  "action": { "default_title": "Hourfold settings" },
+  "icons": {
+    "16": "16.png",
+    "48": "48.png",
+    "128": "128.png"
+  },
+  "action": {
+    "default_title": "Hourfold settings"
+  },
   "options_page": "settings.html",
-  "background": { "service_worker": "worker.js" },
+  "background": {
+    "service_worker": "worker.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://mail.google.com/*", "https://web.whatsapp.com/*"],
+      "matches": [
+        "https://mail.google.com/*",
+        "https://web.whatsapp.com/*",
+        "https://outlook.office.com/*",
+        "https://outlook.office365.com/*",
+        "https://outlook.live.com/*",
+        "https://teams.microsoft.com/*",
+        "https://teams.cloud.microsoft/*",
+        "https://teams.live.com/*"
+      ],
       "js": ["engine.js", "content.js"],
       "run_at": "document_idle"
     }

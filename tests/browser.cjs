@@ -19,17 +19,29 @@ const extension = path.resolve(__dirname, "../extension");
     const worker =
       context.serviceWorkers()[0] ||
       (await context.waitForEvent("serviceworker"));
-    const settings = await context.newPage();
+    const settingsUrl = worker.url().replace("worker.js", "settings.html");
+    const settings =
+      context.pages().find((p) => p.url() === settingsUrl) ??
+      (await context
+        .waitForEvent("page", { timeout: 2500 })
+        .catch(() => context.newPage()));
     const errors = [];
     context.on("page", (p) => p.on("pageerror", (e) => errors.push(e.message)));
     settings.on("pageerror", (e) => errors.push(e.message));
     await settings.setViewportSize({ width: 1220, height: 940 });
-    await settings.goto(worker.url().replace("worker.js", "settings.html"));
+    if (settings.url() !== settingsUrl) {
+      await settings
+        .waitForURL(settingsUrl, { timeout: 1800 })
+        .catch(() => settings.goto(settingsUrl));
+    }
     await settings.waitForSelector("#result mark");
     assert.match(
       await settings.innerText("#result"),
       /7pm my time \(8pm your time\)/,
     );
+    await settings.selectOption("#target", "");
+    assert.match(await settings.innerText("#result"), /7pm Central time/);
+    await settings.selectOption("#target", "America/New_York");
     if (process.env.PREVIEW)
       await settings.screenshot({ path: process.env.PREVIEW, fullPage: true });
     await settings.click("#read");
@@ -83,7 +95,7 @@ const extension = path.resolve(__dirname, "../extension");
         );
         await draft.fill("Call at 4pm?");
         await p.click('[aria-label="Send"]');
-        assert.equal(await draft.innerText(), "Call at 4pm?");
+        assert.equal(await draft.innerText(), "Call at 4pm Central time?");
         await p.evaluate(() => document.querySelector(".M9 span").remove());
       }
       await draft.fill("Call at 7 tonight?");
@@ -125,6 +137,105 @@ const extension = path.resolve(__dirname, "../extension");
       await settings.click("#enabled");
       await p.close();
     }
+    const cases = [
+      [
+        "mail.google.com",
+        '<div class="M9"><span data-hovercard-id="new@example.com"></span><div aria-label="Message Body" role="textbox" contenteditable="true"></div><div role="button" aria-label="Send">Send</div></div>',
+        "Control+Enter",
+      ],
+      [
+        "outlook.office.com",
+        '<section data-app-section="MailCompose"><span data-email="new@example.com"></span><div role="textbox" contenteditable="true" aria-label="Message body"></div><button aria-label="Send">Send</button></section>',
+        "Control+Enter",
+      ],
+      [
+        "outlook.live.com",
+        '<main><input aria-label="Subject"><div role="textbox" contenteditable="true" aria-label="Email body"></div><button aria-label="Send">Send</button></main>',
+        "Control+Enter",
+      ],
+      [
+        "teams.microsoft.com",
+        '<div data-tid="compose-box"><div role="textbox" contenteditable="true" aria-label="Type a message"></div><button aria-label="Send">Send</button></div>',
+        "Enter",
+      ],
+      [
+        "teams.cloud.microsoft",
+        '<div data-tid="compose-box"><div data-tid="ckeditor" role="textbox" contenteditable="true"></div><button aria-label="Send">Send</button></div>',
+        "Enter",
+      ],
+      [
+        "web.whatsapp.com",
+        '<div id="main"><header><span title="New Friend"></span></header><footer><div role="textbox" contenteditable="true"></div><button aria-label="Send">Send</button></footer></div>',
+        "Enter",
+      ],
+    ];
+    for (const [host, html, shortcut] of cases) {
+      const p = await context.newPage();
+      await p.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body:
+            html +
+            '<div role="searchbox" contenteditable="true">Search at 7pm</div>',
+        }),
+      );
+      await p.goto("https://" + host + "/");
+      const draft = p.locator('[role="textbox"]');
+      await p.evaluate(() =>
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") e.preventDefault();
+        }),
+      );
+      await draft.fill("Call at 7pm?");
+      await p.click('[aria-label="Send"]');
+      assert.equal(
+        await draft.innerText(),
+        "Call at 7pm Central time?",
+        host + " click",
+      );
+      await draft.fill("Call at 7 tomorrow?");
+      await draft.press(shortcut);
+      assert.equal(
+        await draft.innerText(),
+        "Call at 7 Central time tomorrow?",
+        host + " shortcut",
+      );
+      await draft.press(shortcut);
+      assert.equal(
+        await draft.innerText(),
+        "Call at 7 Central time tomorrow?",
+        host + " duplicate",
+      );
+      assert.equal(await p.innerText('[role="searchbox"]'), "Search at 7pm");
+      if (host === "outlook.office.com" || host === "teams.microsoft.com") {
+        await p.evaluate(() => {
+          const header = document.createElement("span");
+          header.dataset.tid = "chat-header";
+          header.dataset.email = "alex@example.com";
+          const chip = document.querySelector("[data-email]");
+          if (chip) chip.dataset.email = "alex@example.com";
+          else document.body.prepend(header);
+          const article = document.createElement("article");
+          article.dataset.tid = "chat-pane-message";
+          article.innerHTML =
+            '<span data-email="alex@example.com"></span><div aria-label="Message body" data-tid="message-body">Meet at 4pm?</div>';
+          document.body.append(article);
+        });
+        await draft.fill("Meet at 7pm?");
+        await draft.press(shortcut);
+        assert.match(
+          await draft.innerText(),
+          /8pm your time/,
+          host + " known contact",
+        );
+        await p.waitForSelector("[data-hourfold]");
+        assert.match(await p.locator("body").ariaSnapshot(), /3pm your time/);
+      }
+      await p.close();
+    }
+    console.log(
+      "PASS: Gmail, Outlook web, Teams web, WhatsApp unknown recipient, groups, keyboard, click, duplicate guards, incoming notes",
+    );
     assert.deepEqual(
       await settings.evaluate(() => chrome.storage.local.get(null)),
       {
@@ -134,7 +245,7 @@ const extension = path.resolve(__dirname, "../extension");
     );
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: extension, settings, storage, incoming, keyboard, click, formatting, quoted text, group skip, pause",
+      "PASS: extension, settings, storage, incoming, keyboard, click, formatting, quoted text, group fallback, pause",
     );
   } finally {
     await context.close();

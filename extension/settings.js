@@ -20,11 +20,17 @@ for (const z of zones) {
 for (const city of Object.values(Hourfold.cities).flat())
   $("zones").append(new Option(city, city));
 $("home").prepend(new Option("Automatic · " + pretty(device), ""));
+for (const id of ["origin", "target"])
+  $(id).prepend(new Option("Unknown zone", ""));
 function preview() {
   const from = $("origin").value,
     to = $("target").value;
   const text = $("sample").value;
-  const { edits } = Hourfold.convert(text, { from, to, incoming });
+  const { edits } = Hourfold.convert(text, {
+    from: from || undefined,
+    to: to || undefined,
+    incoming,
+  });
   const out = $("result");
   out.replaceChildren();
   let cursor = 0;
@@ -43,6 +49,10 @@ function preview() {
     [0, "a", 116, 121],
     [1, "b", 218, 197],
   ]) {
+    const known = Boolean(i ? to : from);
+    for (const hand of ["h", "m"])
+      $(k + hand).style.visibility = known ? "visible" : "hidden";
+    if (!known) continue;
     const time =
       matches[i] ||
       new Intl.DateTimeFormat("en-GB", {
@@ -160,7 +170,7 @@ async function macStatus() {
         pretty(zone) +
         ($("home").value ? " (manual override active)" : "")
       : "Waiting for the app. Using your browser time zone in Automatic mode."
-    : "Optional. Only the current time zone comes from your Mac.";
+    : "Optional. Recipient lookup needs separate permission on your Mac.";
   $("macConnect").textContent = macEnabled
     ? "Refresh connection"
     : "Use Mac time zone";

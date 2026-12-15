@@ -4,12 +4,16 @@ import JavaScriptCore
 enum Client: String, CaseIterable {
     case messages = "com.apple.MobileSMS"
     case mail = "com.apple.mail"
+    case outlook = "com.microsoft.Outlook"
+    case teams = "com.microsoft.teams2"
     case slack = "com.tinyspeck.slackmacgap"
 
     var name: String {
         switch self {
         case .messages: return "Messages"
         case .mail: return "Apple Mail"
+        case .outlook: return "Outlook"
+        case .teams: return "Teams"
         case .slack: return "Slack"
         }
     }
@@ -25,6 +29,12 @@ enum Client: String, CaseIterable {
         case .mail:
             return ["AXWebArea","AXTextArea","AXGroup"].contains(role) &&
                 (role == "AXWebArea" || hint.matches(#"\b(body|content|message|compose|editable text)\b"#))
+        case .outlook:
+            return ["AXWebArea","AXTextArea","AXGroup"].contains(role) &&
+                hint.matches(#"\b(message body|email body|compose message|mail editor|message content|body of message)\b"#)
+        case .teams:
+            return ["AXTextArea","AXTextField","AXGroup"].contains(role) &&
+                hint.matches(#"\b(type a message|write a message|new message|message composer|compose box|enter a message)\b"#)
         case .slack:
             return ["AXTextArea","AXTextField","AXGroup"].contains(role) &&
                 hint.matches(#"\b(message|send a message|message input|message composer)\b"#)
@@ -34,7 +44,12 @@ enum Client: String, CaseIterable {
     // Never derive identities from arbitrary draft or history text.
     func peer(title: String, hints: [String], mailTo: [String] = [], copied: Bool = false) -> String? {
         switch self {
-        case .mail:
+        case .teams:
+            guard !title.matches(#"\b(channel|meeting|general|activity|calendar)\b"#) else { return nil }
+            let candidate = title.capture(#"^(?:Chat\s*\|\s*)?([^|]+?)\s*\|\s*(?:Chat\s*\|\s*)?Microsoft Teams$"#)
+                ?? hints.compactMap { $0.capture(#"^(?:Chat with|Message to)\s+(.+)$"#) }.first
+            return candidate.flatMap(Self.single)
+        case .mail, .outlook:
             guard mailTo.count == 1, !copied else { return nil }
             let token = mailTo[0].clean
             guard !token.matches(#"[,;\n]"#) else { return nil }
@@ -95,6 +110,7 @@ final class NativeRules {
         js.evaluateScript(try! String(contentsOf:resource("engine","js"),encoding:.utf8))
         js.evaluateScript("""
           function normalize(s){return Hourfold.key(s)}
+          function cityName(s){return Hourfold.cityZone(s)||''}
           function infer(s,useArea){return Hourfold.resolve(s,{},'',useArea)?.zone || ''}
           function edits(s,from,to,reading){
             return Hourfold.convert(s,{from:from||undefined,to,incoming:reading}).edits
@@ -103,6 +119,21 @@ final class NativeRules {
     }
     func key(_ s: String) -> String {
         js.objectForKeyedSubscript("normalize").call(withArguments:[s]).toString()
+    }
+    func city(_ name:String) -> String? {
+        let z = js.objectForKeyedSubscript("cityName").call(withArguments:[name]).toString() ?? ""
+        return z.isEmpty ? nil : z
+    }
+    func area(_ id:String) -> String? {
+        let z = js.objectForKeyedSubscript("infer").call(withArguments:[id,true]).toString() ?? ""
+        return z.isEmpty ? nil : z
+    }
+    func automaticZone(_ id:String, client:Client, saved:[String:String], useArea:Bool, title:String) -> String? {
+        if let savedZone = zone(id,client:client,saved:saved,useArea:false) { return savedZone }
+        if client == .slack, let z = SlackProfiles.shared.zone(id,title:title) { return z }
+        let k = key(id)
+        if let z = People.zone(id:k,people:People.records(k),rules:self,area:useArea) { return z }
+        return useArea && client == .messages ? area(k) : nil
     }
     func zone(_ id: String, client: Client, saved: [String:String], useArea: Bool) -> String? {
         let k = key(id)
