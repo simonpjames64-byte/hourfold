@@ -7,19 +7,37 @@ struct PersonDetails {
     let phones:[String]
     let emails:[String]
     let cities:[String]
-    init(names:[String],phones:[String],emails:[String],cities:[String]) {
-        self.names = names; self.phones = phones; self.emails = emails; self.cities = cities
+    let regions:[String]
+    init(names:[String],phones:[String],emails:[String],cities:[String],regions:[String] = []) {
+        self.names = names; self.phones = phones; self.emails = emails; self.cities = cities; self.regions = regions
     }
     init(_ c:CNContact) {
         names = [[c.givenName,c.familyName],[c.givenName,c.middleName,c.familyName],[c.familyName,c.givenName]]
-            .map { $0.filter{ !$0.isEmpty }.joined(separator:" ") } + [c.nickname]
+            .map { $0.filter{ !$0.isEmpty }.joined(separator:" ") } + [c.nickname,c.givenName]
         phones = c.phoneNumbers.map { $0.value.stringValue }
         emails = c.emailAddresses.map { $0.value as String }
+        regions = c.postalAddresses.compactMap { item in
+            let address = item.value
+            guard ["","US"].contains(address.isoCountryCode.uppercased()),
+                  address.country.isEmpty || ["US","USA","UNITED STATES","UNITED STATES OF AMERICA"].contains(address.country.uppercased()) else { return nil }
+            return address.state.clean.uppercased()
+        }
         cities = c.postalAddresses.map { $0.value.city.clean }.filter { !$0.isEmpty }
     }
 }
 
 enum People {
+    // Only use states with a single reliable zone. More specific city data wins.
+    static func regionZone(_ region:String) -> String? {
+        switch region.uppercased() {
+        case "CT","CONNECTICUT","DC","DISTRICT OF COLUMBIA","DE","DELAWARE","GA","GEORGIA","MA","MASSACHUSETTS","MD","MARYLAND","ME","MAINE","NC","NORTH CAROLINA","NH","NEW HAMPSHIRE","NJ","NEW JERSEY","NY","NEW YORK","OH","OHIO","PA","PENNSYLVANIA","RI","RHODE ISLAND","SC","SOUTH CAROLINA","VA","VIRGINIA","VT","VERMONT","WV","WEST VIRGINIA": return "America/New_York"
+        case "AL","ALABAMA","AR","ARKANSAS","IA","IOWA","IL","ILLINOIS","LA","LOUISIANA","MN","MINNESOTA","MO","MISSOURI","MS","MISSISSIPPI","OK","OKLAHOMA","WI","WISCONSIN": return "America/Chicago"
+        case "CO","COLORADO","MT","MONTANA","NM","NEW MEXICO","UT","UTAH","WY","WYOMING": return "America/Denver"
+        case "WA","WASHINGTON","CA","CALIFORNIA": return "America/Los_Angeles"
+        case "HI","HAWAII": return "Pacific/Honolulu"
+        default: return nil
+        }
+    }
     static var allowed:Bool {
         let status = CNContactStore.authorizationStatus(for:.contacts)
         return status == .authorized
@@ -44,7 +62,7 @@ enum People {
         } else if id.matches(#"^\+\d{8,15}$"#) {
             predicate = CNContact.predicateForContacts(matching:CNPhoneNumber(stringValue:id))
         } else {
-            guard id.contains(" ") else { return [] }
+            guard id.count >= 2, id.contains(where: { $0.isLetter }) else { return [] }
             predicate = CNContact.predicateForContacts(matchingName:id)
         }
         let keys:[CNKeyDescriptor] = [CNContactGivenNameKey,CNContactMiddleNameKey,CNContactFamilyNameKey,
@@ -61,7 +79,11 @@ enum People {
         guard exact.count == 1, let person = exact.first else { return nil }
         let cities = Set(person.cities.compactMap { rules.city($0) })
         if cities.count == 1 { return cities.first }
-        guard cities.isEmpty, area else { return nil }
+        guard cities.isEmpty else { return nil }
+        let states = Set(person.regions.compactMap(regionZone))
+        if states.count == 1 { return states.first }
+        guard states.isEmpty, area else { return nil }
+        if let direct = rules.area(key) { return direct }
         let estimates = Set(person.phones.compactMap { rules.area($0) })
         return estimates.count == 1 ? estimates.first : nil
     }

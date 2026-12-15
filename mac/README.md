@@ -21,13 +21,17 @@ The app requests a kilometer-scale fix on enable, launch, wake, system time-zone
 
 | App | How Hourfold tries to identify someone |
 | --- | --- |
-| Messages, including iMessage | Conversation title, labeled header or To token. A phone number may also supply an area-code estimate. |
+| Messages, including iMessage | Conversation title, labeled header, To field or a single adjacent recipient chip. A phone number may also supply an area-code estimate. |
 | Apple Mail and Outlook | A single visible To token or address. Visible Cc, Bcc or multiple recipients lead to sender-only wording. |
 | Slack desktop | A direct-message window title or explicit DM label. Workspace and unique name must match for a Slack API estimate. |
 | Teams desktop | A recognizable chat title or direct-message label in the current Teams client. |
 | Gmail, Outlook Web, Teams Web and WhatsApp Web | Install the [Chrome extension](../README.md#chrome). These pages are outside native Accessibility monitoring. |
 
-Hourfold checks the focused editor in the foreground app approximately four times a second. It waits for a stable draft and replaces one unambiguous time using macOS Accessibility selected-text editing. Some versions of Messages only accept an update to the whole compose field. In that case Hourfold limits edits to the Messages body with one line, fewer than 2,000 UTF-16 units, no attachment placeholder and the cursor at the end. Whole-field replacement can affect rich text. It checks focus, recipient, selection and draft again before editing. It never uses the clipboard, simulates typing, triggers Send or delays a send. Sending immediately can beat the edit. Unsupported rich editors, changes to app labels, localized interfaces, multiple times and ambiguous phrases can leave the text unchanged. The parser skips common quoted reply markers and signatures but cannot identify every format. Check the draft again if you change the date, recipient or context after an edit. To stop edits, uncheck **Enable automatic drafts**.
+In Messages, Hourfold listens for Accessibility value changes while the app is in front and also checks roughly every 100 ms. A draft ending in a question mark or exclamation point can be edited on the first check. A completed clock such as “7pm” gets a 140 ms pause, and a partial phrase such as “Call at 7” gets 400 ms. These are minimum pauses, not delivery deadlines. In other native apps, Hourfold checks approximately four times a second and waits at least 550 ms. It replaces one unambiguous time using macOS Accessibility selected-text editing.
+
+Hourfold only edits the current draft. It cannot guarantee a change before a rapid Send. It never revises a sent message. [Apple’s editing feature](https://support.apple.com/guide/messages/ichtd68328c6/mac) is limited to eligible iMessages, and recipients can view edit history.
+
+Some versions of Messages only accept an update to the whole compose field. In that case Hourfold limits edits to the Messages body with one line, fewer than 2,000 UTF-16 units, no attachment placeholder and the cursor at the end. Whole-field replacement can affect rich text. It checks focus, recipient, selection and draft again before editing. It never uses the clipboard, simulates typing, triggers Send or delays a send. Sending immediately can beat the edit. Unsupported rich editors, changes to app labels, localized interfaces, multiple times and ambiguous phrases can leave the text unchanged. The parser skips common quoted reply markers and signatures but cannot identify every format. Check the draft again if you change the date, recipient or context after an edit. To stop edits, uncheck **Enable automatic drafts**.
 
 **Show focused incoming times** puts a local time next to the menu bar icon when an app exposes a focused read-only text item or selected message text. It does not scan full conversation histories. Apple Mail and Outlook require an explicit supported zone for this preview. Relative dates without a reliable timestamp are skipped. A native preview never edits received text.
 
@@ -39,7 +43,9 @@ Hourfold checks the focused editor in the foreground app approximately four time
 
 ## Optional automatic lookups
 
-**Apple Contacts.** Choose **Automatic drafts → Allow Apple Contacts…** and approve access. If you previously declined, enable Contacts in System Settings, then enable **Look up Apple Contacts** in Hourfold. The app searches for an exact email, phone or multi-word name. It prefers supported postal cities and then a consistent area-code estimate. Duplicate matches and conflicting recognized cities are skipped. Disable **Estimate from phone area codes** for more conservative behavior.
+**Apple Contacts.** Choose **Automatic drafts → Allow Apple Contacts…** and approve access. If you previously declined, enable Contacts in System Settings, then enable **Look up Apple Contacts** in Hourfold. The app searches for an exact email, phone, name or nickname, including a unique first name of at least two characters. It prefers a recognized city, then a supported US state in one time zone, then a phone number. A shared name cannot identify a person. Multiple numbers with conflicting supported zones are skipped unless Messages exposes the specific number used.
+
+**Phone estimates.** The offline table includes selected North American area codes, expanded using [NANPA geographic assignments](https://secure.nanpa.com/public-report/npa/geographic-use). Each included area code maps to one typical regional zone. The estimate can be wrong for people who move, keep an old number or live near a boundary. No lookup reveals live location. Choose the recipient before typing. A label already in the draft stays in place if you switch the recipient. Disable **Estimate from phone area codes** for more conservative behavior.
 
 **Slack.** A single Slack workspace can provide profile time zones. This is optional and may need workspace administrator approval.
 
@@ -49,7 +55,7 @@ Hourfold checks the focused editor in the foreground app approximately four time
 
 ## Optional Chrome pairing
 
-1. Load or update the 0.4.0 Chrome extension, reload its tabs and open its settings. Under **Connect the Mac menu bar app**, copy the extension ID.
+1. Load or update the 0.4.2 Chrome extension, reload its tabs and open its settings. Under **Connect the Mac menu bar app**, copy the extension ID.
 2. Choose **Connect Chrome…** in the Hourfold menu and paste the ID. Only pair your own Hourfold extension. The app registers a native messaging host with Google Chrome for this Mac user.
 3. In extension settings choose **Use Mac time zone** and grant native messaging access. Leave **Your time zone** on Automatic. A manual override takes priority. Chrome checks every two minutes while running. Select **Refresh connection** for an immediate check.
 

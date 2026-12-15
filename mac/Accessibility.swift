@@ -93,31 +93,7 @@ struct NativeContext {
     func recipient() -> String? {
         switch client {
         case .slack, .teams: return client.peer(title:title,hints:hints)
-        case .messages:
-            if let id = client.peer(title:title,hints:hints) { return id }
-            guard title.isEmpty || title.lowercased() == "messages" else { return nil }
-            // Some versions only label the recipient on a conversation header.
-            var labels:[String] = []
-            var queue = Array(window.children.prefix(24)), inspected = 0
-            while !queue.isEmpty && inspected < 50 {
-                let node = queue.removeFirst()
-                inspected += 1
-                switch node.text("AXRole") {
-                case "AXButton","AXStaticText":
-                    labels += [node.text("AXDescription"),node.text("AXTitle")].filter { $0.matches(#"^(conversation with|messages with|message to)\s"#) }
-                case "AXTextField","AXTokenField":
-                    let tag = node.hints + [node.element("AXTitleUIElement")?.text("AXValue") ?? ""]
-                    if tag.contains(where: { $0.matches(#"^to:?$"#) }) {
-                        let tokens = node.children.filter { $0.text("AXRole") == "AXButton" }
-                        guard tokens.count <= 1 else { return nil }
-                        let recipient = tokens.first?.text("AXTitle") ?? node.text("AXValue")
-                        if !recipient.isEmpty && !recipient.contains("\u{fffc}") { labels.append("To: " + recipient) }
-                    }
-                case "AXToolbar","AXGroup","AXSplitGroup": queue += node.children.prefix(20)
-                default: break
-                }
-            }
-            return client.peer(title:title,hints:labels)
+        case .messages: return messagePeer()
         case .mail, .outlook:
             return mailRecipient()
         }

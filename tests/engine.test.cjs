@@ -33,7 +33,7 @@ for (const [input, output] of [
     assert.equal(run(output), output);
   });
 for (const input of [
-  "Call tomorrow at 7",
+  "Call tomorrow at 11",
   "Dinner for 20 guests",
   "Tickets for 15",
   "at 12 tonight",
@@ -149,4 +149,18 @@ test("sender offset is calculated on the scheduled date", () => {
     }),
     "Call tomorrow at 7pm UTC+01:00",
   );
+});
+
+test("bare scheduling times show both clocks only when both readings agree", () => {
+  assert.equal(run("Call tomorrow at 7"), "Call tomorrow at 7 my time (8 your time)");
+  assert.equal(run("Can we call at 7:30 tomorrow?"), "Can we call at 7:30 my time (8:30 your time) tomorrow?");
+  assert.equal(run("Call at 7?", {to:"America/Winnipeg"}), "Call at 7?");
+  assert.equal(run("Call at 7?", {incoming:true}), "Call at 7?");
+  assert.equal(run("Call tomorrow at 2:30?", {now:Date.parse("2026-03-07T18:00Z")}), "Call tomorrow at 2:30?");
+});
+test("Numbers pasted from Apple apps, Eastern overlays, and unknown numbers", () => {
+  for (const value of ["tel:+12125550148", "+1 (212) 555‑0148", "‎(212) 555–0148‎", "201.555.0148", "7815550148", "8605550148", "+1 401 555 0148"]) {
+    assert.equal(resolve(value).zone, base.to);
+  }
+  for (const value of ["212", "8005550148", "2125550148, 4155550148", "2125550148 ext 123"]) assert.equal(resolve(value), null);
 });

@@ -52,7 +52,7 @@ func checkNativeIntegrations() {
         check(view.textStorage?.attribute(.foregroundColor,at:0,effectiveRange:nil) as? NSColor == NSColor.systemBlue,client.name+" style")
         check(rules.patch(view.string,caret:change.caret,from:central,to:east) == nil,client.name+" idempotence")
     }
-    for text in ["Call tomorrow at 7","Call at 7pm ET","Meet at 7pm and 8pm","Hi\n> Call at 7pm","Hi\nOn Monday Pat wrote:\nCall at 7pm","Hi\n-- \nOffice at 7pm","📎\u{fffc} 7pm"] {
+    for text in ["Call tomorrow at 11","Call at 7pm ET","Meet at 7pm and 8pm","Hi\n> Call at 7pm","Hi\nOn Monday Pat wrote:\nCall at 7pm","Hi\n-- \nOffice at 7pm","📎\u{fffc} 7pm"] {
         check(rules.patch(text,caret:text.utf16.count,from:central,to:east) == nil,"ambiguous or protected text")
     }
     let reply = "Call at 7pm?\nOn Monday Pat wrote:\nCall at 3pm."
@@ -99,6 +99,32 @@ func checkNativeIntegrations() {
     var dir = SlackIndex(workspace:"Acme")
     dir.add(["tz":east,"real_name":"Alex Smith"])
     check(dir.zone("alex smith",title:activeDM) == east,"Slack unread workspace")
+    let chip = "+1 (212) 555-0148, +12125550148"
+    let number = MessageRecipient.parse(to:"To:\u{fffc}+1 (212) 555-0148",tokens:[chip])
+    check(number == "+12125550148","Messages sibling chip")
+    check(MessageRecipient.parse(to:"\u{fffc}",tokens:["Alex Smith, +12125550148"]) == number,"named To chip")
+    check(MessageRecipient.parse(to:"To:\u{fffc}(212) 555‑0148",tokens:[]) == number,"formatted phone fallback")
+    check(MessageRecipient.parse(to:"\u{fffc}\u{fffc}",tokens:[chip,chip]) == nil,"group chip")
+    check(MessageRecipient.parse(to:"",tokens:[]) == nil,"blank draft")
+    check(MessageRecipient.parse(to:"+14155550148",tokens:[chip]) == nil,"conflicting phone numbers")
+    let person = PersonDetails(names:["Alex","Alex Smith"],phones:["+1 (212) 555‑0148"],emails:[],cities:[])
+    let other = PersonDetails(names:["Alex","Alex Jones"],phones:["4155550148"],emails:[],cities:[])
+    check(lookup("Alex",[person]) == east,"unique first name")
+    check(lookup("Alex",[person,other]) == nil,"duplicate first name")
+    let eastern = PersonDetails(names:["Sam Lee"],phones:["4155550148"],emails:[],cities:["Salem"],regions:["MA"])
+    check(lookup("Sam Lee",[eastern]) == east,"postal state before number")
+    check(People.regionZone("FL") == nil,"split states are ambiguous")
+    check(rules.area("+1\u{a0}(212)\u{a0}555‑0148") == east,"contact Unicode separators")
+    let call = "Can we call tomorrow at 7pm?"
+    let resolved = rules.zone(number!,client:messages,saved:[:],useArea:true)!
+    check(rules.patch(call,caret:call.utf16.count,from:central,to:resolved)?.updated == "Can we call tomorrow at 7pm my time (8pm your time)?","212 end to end")
+    check(rules.patch("Call at 7 tomorrow?",caret:19,from:central,to:resolved)?.updated == "Call at 7 my time (8 your time) tomorrow?","ambiguous meridiem with invariant offset")
+    var fast = QuietPeriod()
+    check(fast.ready(1,at:0,delay:QuietPeriod.delay(call,client:messages)),"immediate question")
+    fast.attempted = 1; fast.edited = 2
+    check(!fast.ready(2,at:0.1,delay:0) && !fast.ready(1,at:0.2,delay:0),"fast undo")
+    check(QuietPeriod.delay("Call at 7",client:messages) > QuietPeriod.delay("Call at 7pm",client:messages),"unfinished number delay")
+    check(QuietPeriod.delay(call,client:mail) == 0.55,"email delay unchanged")
     var q = QuietPeriod()
     check(!q.ready(1,at:0) && !q.ready(1,at:0.3) && q.ready(1,at:0.7),"typing pause")
     q.attempted = 1; q.edited = 2

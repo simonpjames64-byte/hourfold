@@ -53,23 +53,29 @@
     "Australia/Melbourne": ["melbourne"],
     "Pacific/Auckland": ["auckland"],
   };
-  // Deliberately limited to selected North American numbering areas.
+  // Selected geographic NPAs, grouped by typical time zone. See mac/README.md.
   const areas = {
-    "America/New_York":
-      "212 332 347 646 718 917 929 516 914 617 857 305 786 404 678 770 202 215 267 407 813 954 201 973 704 919",
-    "America/Chicago":
-      "312 773 872 630 847 708 512 737 214 469 972 713 281 832 612 651 615 504 314 414",
-    "America/Denver": "303 720 970 801 385 719",
-    "America/Phoenix": "480 602 623 520",
-    "America/Los_Angeles":
-      "206 425 253 415 628 650 408 669 510 213 310 424 323 818 747 619 858 702 725 503",
-    "America/Toronto": "416 647 437 514 438 613",
+    "America/New_York": "201 202 203 207 212 215 216 220 223 227 229 231 234 239 240 248 252 260 267 269 272 276 283 301 302 304 305 313 315 317 321 324 326 329 330 332 336 339 347 351 352 363 380 386 401 404 407 410 412 413 419 434 436 440 443 445 463 465 470 472 475 478 484 502 508 513 516 517 518 540 551 561 567 570 571 574 582 585 586 603 607 609 610 614 616 617 624 631 640 645 646 656 667 678 679 680 681 686 689 703 704 706 716 717 718 724 727 728 732 734 740 743 754 757 762 765 770 771 772 774 781 786 802 803 804 810 813 814 821 826 828 835 838 839 843 845 848 854 856 857 859 860 862 863 864 865 878 904 908 910 912 914 917 919 929 934 937 941 943 947 948 954 959 973 978 980 984 989",
+    "America/Chicago": "205 210 214 217 218 219 224 225 228 235 251 254 256 262 274 281 309 312 314 316 318 319 320 325 327 331 334 337 346 353 361 402 405 409 414 417 430 447 457 464 469 471 479 483 501 504 507 512 515 531 534 539 557 563 572 573 580 601 608 612 615 618 621 629 630 636 641 651 659 660 662 682 708 712 713 715 726 730 731 737 763 769 773 779 806 815 816 817 830 832 847 861 870 872 901 903 913 918 920 924 936 938 940 945 952 956 972 975 979 985",
+    "America/Denver": "303 307 385 406 435 505 575 719 720 748 801 915 970 983",
+    "America/Phoenix": "480 520 602 623",
+    "America/Los_Angeles": "206 209 213 253 279 310 323 341 350 357 360 369 408 415 424 425 442 503 509 510 530 559 562 564 619 626 628 650 657 661 669 702 707 714 725 738 747 760 805 818 820 831 837 840 858 909 916 925 949 951 971",
+    "America/Toronto": "416 437 438 514 613 647",
     "America/Vancouver": "604 778",
+    "America/Puerto_Rico": "787 939",
+    "Pacific/Honolulu": "808",
   };
+  // Contacts and Messages may insert non-breaking hyphens and bidi marks.
+  const cleanPhone = (s) => s.normalize("NFKC")
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
+    .replace(/^tel:/i, "").trim();
   const phone = (s) =>
     /^\+?[\d\s().-]+$/.test(s.trim()) && s.replace(/\D/g, "").length >= 8;
   function key(s = "") {
-    if (!phone(s)) return s.toLowerCase().trim();
+    const cleaned = cleanPhone(s);
+    if (!phone(cleaned)) return s.toLowerCase().trim();
+    s = cleaned;
     const n = s.replace(/\D/g, "");
     return "+" + (n.length === 10 && !s.trim().startsWith("+") ? "1" : "") + n;
   }
@@ -298,7 +304,6 @@
         if (
           !am &&
           !pm &&
-          !to &&
           !incoming &&
           /\b(?:call|meet|chat|talk|sync|appointment|available|free)\b/i.test(
             text,
@@ -323,13 +328,24 @@
               b !== null &&
               senderLabel(source, a) === senderLabel(source, b)
             ) {
-              const label = senderLabel(source, a);
+              // Never guess AM/PM. Display both clocks only when both
+              // interpretations agree on the day, half-day and clock change.
+              let label = senderLabel(source, a);
+              if (to) {
+                const morning = parts(a, to), evening = parts(b, to);
+                if (dateOf(morning) !== date || dateOf(evening) !== date ||
+                    morning.hour >= 12 || evening.hour !== morning.hour + 12 ||
+                    morning.minute !== evening.minute ||
+                    (morning.hour === h % 12 && morning.minute === Number(min || 0)))
+                  continue;
+                label = clock(morning.hour, morning.minute).slice(0, -2) + " your time";
+              }
               edits.push({
                 start: m.index,
                 end: m.index + raw.length,
                 raw,
                 label,
-                replacement: raw + " " + label,
+                replacement: to ? raw + " my time (" + label + ")" : raw + " " + label,
               });
             }
           }

@@ -6,6 +6,7 @@ struct NativeState {
     var incoming:String? = nil
     var peer:String? = nil
     var client:Client? = nil
+    var revisit:TimeInterval? = nil
 }
 
 private final class Observer {
@@ -22,7 +23,7 @@ private final class Observer {
         retryID = nil
     }
     func tick(client:Client, pid:pid_t, home:String, prefs:UserDefaults) -> NativeState {
-        let ready = NativeState(status:client.name + " · waiting for a draft",client:client)
+        var ready = NativeState(status:client.name + " · waiting for a draft",client:client)
         guard let focus = NativeContext.focused(client,pid) else { reset(); Diagnostics.report("editor","unavailable"); return ready }
         let context = "\(pid):\(CFHash(focus.field.ref)):\(focus.title.hashValue):\(focus.hints.hashValue):\(home)"
         if contextKey != context { reset(); contextKey = context }
@@ -60,11 +61,14 @@ private final class Observer {
         var hasher = Hasher()
         hasher.combine(draft); hasher.combine(home); hasher.combine(saved); hasher.combine(area)
         let id = hasher.finalize()
-        guard quiet.ready(id,at:ProcessInfo.processInfo.systemUptime) else {
-            return (quiet.attempted == id || quiet.edited == id) ? previous : ready
+        let now = ProcessInfo.processInfo.systemUptime
+        let delay = QuietPeriod.delay(draft,client:client)
+        guard quiet.ready(id,at:now,delay:delay) else {
+            if quiet.attempted == id || quiet.edited == id { return previous }
+            if client == .messages { ready.revisit = max(0.01,quiet.since + delay - now) }
+            return ready
         }
         // Address fields can settle later than the body. Retry slowly while text is unchanged.
-        let now = ProcessInfo.processInfo.systemUptime
         if retryID == id && now < retryAt { return previous }
         retryAt = now + 1.5
         retryID = id
@@ -77,6 +81,7 @@ private final class Observer {
         Diagnostics.report("plan",target.isEmpty ? "sender" : "resolved")
         guard let patch = rules.patch(draft,caret:range.location,from:home,to:target) else { return state("no clear time to change") }
         guard prefs.bool(forKey:"nativeEnabled"), prefs.bool(forKey:client.rawValue), AXIsProcessTrusted() else { return ready }
+        if plain && range.location != draft.utf16.count { return state("move the cursor to the end") }
         quiet.attempted = id
         if focus.apply(patch,draft:draft,original:range,peer:peer) {
             var result = Hasher()
@@ -98,6 +103,48 @@ final class Automation: NSObject {
     private let observer = Observer()
     private var timer:Timer?
     private var busy = false
+    private var pending = false
+    private var revisit:DispatchWorkItem?
+    private var notificationObserver:AXObserver?
+    private var messagesPID:pid_t?
+    // Deliver only a wake-up on change. Read the focused field on the worker
+    // after rechecking the foreground app. No keys or event contents are read.
+    private func observeMessages(_ pid:pid_t?) {
+        guard messagesPID != pid else { return }
+        if let observer = notificationObserver {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(),AXObserverGetRunLoopSource(observer),.commonModes)
+        }
+        notificationObserver = nil
+        messagesPID = pid
+        guard let pid else { return }
+        var created:AXObserver?
+        guard AXObserverCreate(pid,{ _,_,_,info in
+            guard let info else { return }
+            let automation = Unmanaged<Automation>.fromOpaque(info).takeUnretainedValue()
+            if automation.busy { automation.pending = true }
+            else { automation.poll() }
+        },&created) == .success, let observer = created else { return }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app,0.08)
+        let info = Unmanaged.passUnretained(self).toOpaque()
+        let value = AXObserverAddNotification(observer,app,kAXValueChangedNotification as CFString,info)
+        Diagnostics.report("notifications",value == .success ? "enabled" : "polling")
+        guard value == .success else { return }
+        notificationObserver = observer
+        CFRunLoopAddSource(CFRunLoopGetMain(),AXObserverGetRunLoopSource(observer),.commonModes)
+    }
+    deinit {
+        if let observer = notificationObserver {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(),AXObserverGetRunLoopSource(observer),.commonModes)
+        }
+    }
+    @objc private func foregroundChanged() { poll() }
+    private func schedule(_ delay:Double) {
+        revisit?.cancel()
+        let item = DispatchWorkItem { [weak self] in self?.poll() }
+        revisit = item
+        DispatchQueue.main.asyncAfter(deadline:.now()+delay,execute:item)
+    }
     private var state = NativeState(status:"Waiting for a supported app")
     var home:()->String = { TimeZone.current.identifier }
     var display:(String?)->Void = { _ in }
@@ -105,6 +152,7 @@ final class Automation: NSObject {
     func start() {
         prefs.register(defaults:["nativeEnabled":true,"nativeReading":true,"nativeArea":true,
             Client.outlook.rawValue:true, Client.teams.rawValue:true, Client.mail.rawValue:true,Client.messages.rawValue:true,Client.slack.rawValue:true])
+        NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(foregroundChanged),name:NSWorkspace.didActivateApplicationNotification,object:nil)
         timer = Timer.scheduledTimer(withTimeInterval:0.25,repeats:true) { [weak self] _ in self?.poll() }
         timer?.tolerance = 0.04
         poll()
@@ -115,17 +163,21 @@ final class Automation: NSObject {
     }
     private func poll() {
         guard !busy else { return }
+        revisit?.cancel()
+        revisit = nil
         Diagnostics.health()
         Diagnostics.report("active",Client(rawValue:NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")?.name ?? "other")
         guard enabled, let app = NSWorkspace.shared.frontmostApplication,
               let client = Client(rawValue:app.bundleIdentifier ?? ""), prefs.bool(forKey:client.rawValue),
               AXIsProcessTrusted() else {
+            observeMessages(nil)
             if state.client != nil {
                 update(NativeState(status:"Waiting for a supported app"))
                 worker.async { self.observer.reset() }
             }
             return
         }
+        observeMessages(client == .messages ? app.processIdentifier : nil)
         busy = true
         let pid = app.processIdentifier, zone = home()
         worker.async {
@@ -134,7 +186,10 @@ final class Automation: NSObject {
                 self.busy = false
                 if self.enabled && self.prefs.bool(forKey:client.rawValue) && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid {
                     self.update(next)
+                    // Fallback for Messages versions that omit value notifications.
+                    if client == .messages { self.schedule(min(0.10,next.revisit ?? 0.10)) }
                 }
+                if self.pending { self.pending = false; self.poll() }
             }
         }
     }

@@ -1,6 +1,6 @@
 # Hourfold privacy notes
 
-Mac 0.4.1 and Chrome 0.4.0
+Mac and Chrome 0.4.2
 
 ## Drafts and received messages
 
@@ -8,7 +8,7 @@ Conversion runs on the device. There is no Hourfold backend, analytics or remote
 
 ## Mac
 
-Accessibility is a broad macOS permission. Hourfold uses it for the frontmost enabled app among Messages, Mail, Outlook, Teams and Slack. It inspects focused controls, labels, titles, relevant recipient fields, selection and draft text. Incoming previews may also inspect focused read-only text or selected text. Automatic editing uses selected-text replacement where available. Messages may require replacing the value of the focused single-line compose field. The separate manual converter only writes to the clipboard when you choose Copy.
+Accessibility is a broad macOS permission. Hourfold uses it for the frontmost enabled app among Messages, Mail, Outlook, Teams and Slack. While Messages is in front, a value change notification can trigger an immediate check of the focused control. Hourfold does not intercept Send. It inspects focused controls, labels, titles, relevant recipient fields, selection and draft text. Incoming previews may also inspect focused read-only text or selected text. Automatic editing uses selected-text replacement where available. Messages may require replacing the value of the focused single-line compose field. The separate manual converter only writes to the clipboard when you choose Copy.
 
 Explicitly launching with `--diagnose` prints local status changes for up to 20 minutes. These include elapsed time, permissions, which supported app is active, editor capabilities, whether a zone was resolved and edit outcomes. This mode omits names, addresses, titles and message content. Normal launches leave it off.
 
@@ -16,7 +16,7 @@ The app keeps brief state in memory including a draft fingerprint and detected r
 
 **Location.** Off by default. With permission, Hourfold requests approximate positions from macOS and uses an offline map. Hourfold does not save coordinates, maintain a location history or call a geocoding service. macOS manages its underlying location service.
 
-**Apple Contacts.** Optional. A matching person’s names, emails, phone numbers and postal cities are processed locally. Hourfold queries candidate contact cards for a specific identifier. It does not copy the address book to disk or upload it. Turning the feature off stops further queries.
+**Apple Contacts.** Optional. A matching person’s names, emails, phone numbers, postal cities, states and country fields are processed locally. Hourfold queries candidate contact cards for a specific identifier. It does not copy the address book to disk or upload it. Turning the feature off stops further queries.
 
 **Slack profiles.** Optional. Only after connecting, the app stores a bot token in macOS Keychain and contacts Slack’s API to verify the workspace and fetch paginated member profiles. Slack sees standard request information and the authorization credential. The API can return more profile fields than Hourfold uses. Hourfold keeps only a workspace name, a name-to-zone index and duplicate markers in memory. Drafts, selected conversation names and Apple Contacts are never sent to Slack by the lookup. Disconnect in Hourfold to stop refreshes and remove the local token. Disconnect before deleting the app. Revoke workspace authorization separately in Slack.
 

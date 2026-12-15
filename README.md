@@ -6,22 +6,23 @@ Hourfold adds time zones to scheduling messages as you write. No saved contacts 
 | --- | --- |
 | Call tomorrow at 7pm? | **Known New York recipient** · Call tomorrow at 7pm my time (8pm your time)? |
 | Call tomorrow at 7pm? | **Unknown recipient or group** · Call tomorrow at 7pm Central time? |
+| Can we call at 7 tomorrow? | **New York recipient** · Can we call at 7 my time (8 your time) tomorrow? |
 | Can we call at 7 tomorrow? | **Unknown recipient** · Can we call at 7 Central time tomorrow? |
 
-If the other person's time is known and identical, Hourfold leaves it alone. For an unknown recipient, common North American zones get a regional label. Other zones use the event’s UTC offset, including daylight saving changes. A bare hour can get a sender label without inventing AM or PM. Ambiguous conversions are skipped.
+If the other person's time is known and identical, Hourfold leaves it alone. For an unknown recipient, common North American zones get a regional label. Other zones use the event’s UTC offset, including daylight saving changes. When AM and PM give the same clock change and both stay in the same half of the same day, Hourfold can show both hours without guessing AM or PM. Ambiguous conversions are skipped.
 
 ## Get started
 
 | Client | Apps | How it works |
 | --- | --- | --- |
-| [Mac menu bar app](https://github.com/simonpjames64-byte/hourfold/releases/latest/download/Hourfold-Mac.zip) | Messages including iMessage, Apple Mail, Outlook, Slack, Teams | After a short typing pause, edits one time in a supported focused draft. Requires Accessibility permission. |
+| [Mac menu bar app](https://github.com/simonpjames64-byte/hourfold/releases/latest/download/Hourfold-Mac.zip) | Messages including iMessage, Apple Mail, Outlook, Slack, Teams | Checks Messages on draft changes and other native apps after a short pause. Requires Accessibility permission. |
 | [Chrome extension](https://github.com/simonpjames64-byte/hourfold/releases/latest/download/hourfold-chrome.zip) | Gmail, Outlook Web, Teams Web, WhatsApp Web | Checks supported Send clicks and keyboard shortcuts. No Mac app required. |
 
-**Developer preview.** An unsent Messages draft on macOS 26.6 verified automatic sender labels and preservation of explicit zones. Other checks include synthetic fixtures and private Mac text views. Delivery and compatibility across app versions remain unverified. Host markup, accessibility controls, localization, fast sends and rich formatting can prevent edits. Review important appointments before sending.
+**Developer preview.** Unsent Messages drafts on macOS 26.6 verified the 212 area code, automatic sender labels and preservation of explicit zones. Other checks include synthetic fixtures and private Mac text views. Delivery and compatibility across app versions remain unverified. Host markup, accessibility controls, localization, fast sends and rich formatting can prevent edits. Review important appointments before sending.
 
 ### Mac
 
-Download the Mac ZIP, unzip it and place Hourfold.app in Applications. Open Hourfold and click the clock with two arrows. Under **Automatic drafts**, allow Accessibility. Try an unsent draft with a scheduling time and pause for about a second. If an update leaves **setup required** visible, [refresh the Accessibility permission](mac/README.md#if-nothing-changes-in-messages). Use **Open at login** to keep Hourfold available.
+Download the Mac ZIP, unzip it and place Hourfold.app in Applications. Open Hourfold and click the clock with two arrows. Under **Automatic drafts**, allow Accessibility. Choose the recipient first. Try a draft ending in “Call at 7pm?” and look for the edit before sending. Hourfold never delays Send or changes delivered messages. If an update leaves **setup required** visible, [refresh the Accessibility permission](mac/README.md#if-nothing-changes-in-messages). Use **Open at login** to keep Hourfold available.
 
 Contacts, Slack profiles and travel detection are optional. Without them, the sender label still works. The Apple silicon build requires macOS 13 or later. It is locally signed and has not been notarized by Apple. Downloaded copies may be blocked. See [Mac setup and build instructions](mac/README.md).
 

@@ -141,8 +141,14 @@ final class NativeRules {
         if let savedZone = zone(id,client:client,saved:saved,useArea:false) { return savedZone }
         if client == .slack, let z = SlackProfiles.shared.zone(id,title:title) { return z }
         let k = key(id)
-        if let z = People.zone(id:k,people:People.records(k),rules:self,area:useArea) { return z }
-        return useArea && client == .messages ? area(k) : nil
+        let people = People.records(k)
+        if let z = People.zone(id:k,people:people,rules:self,area:useArea) {
+            Diagnostics.report("source","contact")
+            return z
+        }
+        let result = useArea && client == .messages ? area(k) : nil
+        Diagnostics.report("source",result == nil ? "unknown" : "number")
+        return result
     }
     func zone(_ id: String, client: Client, saved: [String:String], useArea: Bool) -> String? {
         let k = key(id)
@@ -188,13 +194,20 @@ struct QuietPeriod {
     var since: TimeInterval = 0
     var attempted: Int?
     var edited: Int?
-    mutating func ready(_ fingerprint: Int, at now:TimeInterval) -> Bool {
+    static func delay(_ draft:String, client:Client) -> TimeInterval {
+        guard client == .messages else { return 0.55 }
+        // Complete sentences can be processed on the first notification.
+        // Avoid jumping into "7:30", "7pm ET" or a partially typed word.
+        if draft.last == "?" || draft.last == "!" { return 0 }
+        if draft.matches(#"(?:[ap]\.?m\.?|:\d{2}|tomorrow|today|tonight|morning|evening|afternoon)\.?$"#) { return 0.14 }
+        return 0.40
+    }
+    mutating func ready(_ fingerprint: Int, at now:TimeInterval, delay:TimeInterval = 0.55) -> Bool {
         if last != fingerprint {
             if last != edited && last != attempted { attempted = nil; edited = nil }
             last = fingerprint
             since = now
-            return false
         }
-        return now - since >= 0.55 && attempted != fingerprint && edited != fingerprint
+        return now - since >= delay && attempted != fingerprint && edited != fingerprint
     }
 }
