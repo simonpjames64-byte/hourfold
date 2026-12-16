@@ -42,12 +42,15 @@ enum People {
         let status = CNContactStore.authorizationStatus(for:.contacts)
         return status == .authorized
     }
+    static func requestIfNeeded() {
+        guard CNContactStore.authorizationStatus(for:.contacts) == .notDetermined else { return }
+        CNContactStore().requestAccess(for:.contacts) { granted,_ in
+            UserDefaults.standard.set(granted,forKey:"useDirectory")
+        }
+    }
     static func request() {
-        let status = CNContactStore.authorizationStatus(for:.contacts)
-        if status == .notDetermined {
-            CNContactStore().requestAccess(for:.contacts) { granted,_ in
-                UserDefaults.standard.set(granted,forKey:"useDirectory")
-            }
+        if CNContactStore.authorizationStatus(for:.contacts) == .notDetermined {
+            requestIfNeeded()
         } else if !allowed {
             NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts")!)
         } else {

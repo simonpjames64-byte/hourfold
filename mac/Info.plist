@@ -7,8 +7,8 @@
 <key>CFBundleExecutable</key><string>Hourfold</string>
 <key>CFBundleIconFile</key><string>Hourfold</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.4.2</string>
-<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>0.4.3</string>
+<key>CFBundleVersion</key><string>7</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>NSContactsUsageDescription</key><string>Look up the current recipient’s contact card to estimate their time zone from a city or phone area code. Matching happens on this Mac.</string>

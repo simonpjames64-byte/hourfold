@@ -116,6 +116,9 @@ final class App: NSObject, NSApplicationDelegate, CLLocationManagerDelegate, NSM
             let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
             _ = AXIsProcessTrustedWithOptions([prompt:true] as CFDictionary)
         }
+        if CommandLine.arguments.contains("--request-contacts") {
+            People.requestIfNeeded()
+        }
         item.menu = menu
         menu.delegate = self
         let editMenu = NSMenu(title:"Edit")
@@ -231,6 +234,12 @@ if let arg = CommandLine.arguments.dropFirst().first, arg.hasPrefix("chrome-exte
     Bridge.serve(origin:arg)
 } else if CommandLine.arguments.contains("--accessibility-status") {
     print(AXIsProcessTrusted() ? "authorized" : "permission required")
+} else if CommandLine.arguments.contains("--health") {
+    let settings = UserDefaults.standard
+    let drafts = (settings.object(forKey:"nativeEnabled") as? Bool) ?? true
+    let messages = (settings.object(forKey:Client.messages.rawValue) as? Bool) ?? true
+    let contacts = settings.bool(forKey:"useDirectory")
+    print("accessibility=\(AXIsProcessTrusted()) contacts=\(People.allowed) lookup=\(contacts) drafts=\(drafts) messages=\(messages) login=\(SMAppService.mainApp.status == .enabled)")
 } else if CommandLine.arguments.contains("--self-test") {
     let map = try! ZoneMap(resource("zones","bin"))
     for (lat,lon,expected) in [(41.878,-87.63,"America/Chicago"),(40.71,-74.006,"America/New_York"),(51.5,-0.12,"Europe/London"),(35.68,139.69,"Asia/Tokyo"),(-33.86,151.21,"Australia/Sydney")] {

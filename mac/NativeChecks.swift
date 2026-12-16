@@ -130,5 +130,48 @@ func checkNativeIntegrations() {
     q.attempted = 1; q.edited = 2
     check(!q.ready(2,at:1) && !q.ready(2,at:2),"duplicate")
     check(!q.ready(1,at:3) && !q.ready(1,at:4),"undo")
+    let short = "Does 7:30 work tomorrow?"
+    check(rules.patch(short,caret:short.utf16.count,from:central,to:east)?.updated == "Does 7:30 my time (8:30 your time) work tomorrow?","short Messages question")
+    check(rules.patch(short,caret:short.utf16.count,from:central,to:"")?.updated == "Does 7:30 Central time work tomorrow?","short question without peer")
+    check(rules.patch(short,caret:short.utf16.count,from:central,to:central) == nil,"same-zone question")
+    var retry = QuietPeriod()
+    check(retry.ready(4,at:0,delay:0),"first try")
+    retry.record(.retry,id:4,updated:5,at:0)
+    check(!retry.ready(4,at:0.1,delay:0) && retry.ready(4,at:0.21,delay:0),"recover transient failure")
+    retry.record(.retry,id:4,updated:5,at:0.22)
+    check(!retry.ready(4,at:0.7,delay:0) && retry.ready(4,at:0.9,delay:0),"retry backs off")
+    retry.record(.retry,id:4,updated:5,at:0.91)
+    check(!retry.ready(4,at:5,delay:0),"bounded retries")
+    check(retry.ready(6,at:6,delay:0),"independent next draft")
+    retry.record(.verified,id:6,updated:7,at:6)
+    check(!retry.ready(7,at:7,delay:0) && !retry.ready(6,at:8,delay:0),"undo protected after success")
+    for result in [DraftEdit.unconfirmed,.unsupported] {
+        var terminal = QuietPeriod()
+        _ = terminal.ready(8,at:0,delay:0)
+        terminal.record(result,id:8,updated:9,at:0)
+        check(!terminal.ready(8,at:10,delay:0),"do not repeat unconfirmed or unsupported edits")
+    }
+    let center = NotificationCenter()
+    let lifecycle = DraftLifecycle(center:center)
+    var resets = 0
+    lifecycle.didReset = { resets += 1 }
+    for (sleep,wake) in [(NSWorkspace.willSleepNotification,NSWorkspace.didWakeNotification),
+                         (NSWorkspace.screensDidSleepNotification,NSWorkspace.screensDidWakeNotification),
+                         (NSWorkspace.sessionDidResignActiveNotification,NSWorkspace.sessionDidBecomeActiveNotification)] {
+        let stale = lifecycle.session
+        center.post(name:sleep,object:nil)
+        check(lifecycle.suspended && !lifecycle.session.active && !stale.active,"prevent stale edits during sleep")
+        center.post(name:wake,object:nil)
+        check(!lifecycle.suspended && lifecycle.session.active && !stale.active,"fresh session on wake")
+    }
+    check(resets == 6,"each workspace transition triggers a reset")
+    let stale = lifecycle.session
+    center.post(name:NSWorkspace.didWakeNotification,object:nil)
+    check(!stale.active && lifecycle.session.active,"wake without sleep notification")
+    center.post(name:NSWorkspace.sessionDidResignActiveNotification,object:nil)
+    center.post(name:NSWorkspace.screensDidWakeNotification,object:nil)
+    check(lifecycle.suspended && !lifecycle.session.active,"do not resume for another user")
+    center.post(name:NSWorkspace.sessionDidBecomeActiveNotification,object:nil)
+    check(!lifecycle.suspended && lifecycle.session.active,"resume for the original user")
     print("PASS: \(passed) native adapter, recipient, draft, selection and timing checks")
 }

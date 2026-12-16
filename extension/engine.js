@@ -182,6 +182,29 @@
     (h % 12 || 12) +
     (m ? ":" + String(m).padStart(2, "0") : "") +
     (h < 12 ? "am" : "pm");
+
+  // A number on its own may be a count. Look for a scheduling question or
+  // a day and a clock cue, including the short replies used in Messages.
+  function schedulingTime(prefix, tail, hasMinutes) {
+    const left = prefix.trim().toLowerCase();
+    const right = tail.trim().toLowerCase().replace(/[?!.]+$/, "").trim();
+    const day = /^(?:on\s+)?(?:today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/;
+    const dayBefore = /\b(?:today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:,?\s+(?:at|around|by))?$/;
+    const call = /\b(?:call|meet|meeting|chat|talk|sync|appointment|available|free|ring|facetime|connect|catch up|zoom|video chat|phone|conference|interview|hang out|starts?|ends?)\b/;
+    const clockCue = /\b(?:at|around|by|about|until|after|before)$/;
+    const proposal = /\b(?:(?:how|what) about|(?:can|could|shall) we (?:do|try)|let['’]?s (?:do|try)|does|would|is)$/;
+    const works = /^(?:work(?:s)?|sound(?:s)? (?:good|ok|okay)|(?:be )?(?:good|ok|okay|fine|better))(?: (?:for|with|to) (?:me|us|you|everyone|you all))?(?: (?:on )?(?:today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday))?$/;
+    if (/\b(?:quantity|price|budget|cost|score|ratio|verse|chapter|page|version|option|table|size|order|room|level|ticket|party of|group of|number|bus|route|train|under|over)\b/i.test(left))
+      return false;
+    if (works.test(right))
+      return !left || proposal.test(left) || dayBefore.test(left) || clockCue.test(left);
+    if (right && !day.test(right)) return false;
+    if (dayBefore.test(left) && (clockCue.test(left) || hasMinutes || call.test(left))) return true;
+    if (call.test(left) && clockCue.test(left)) return true;
+    if (day.test(right) && (proposal.test(left) || clockCue.test(left) || !left)) return true;
+    if (hasMinutes && (!left || /\b(?:how about|what about|can we do|let['’]?s do|at|around|by)$/.test(left))) return true;
+    return /\b(?:how|what) about$/.test(left) && /\?\s*$/.test(tail);
+  }
   // Use regional names where the English label is unambiguous in context.
   // Elsewhere use the event's UTC offset, including fractional offsets and DST.
   function senderLabel(zone, ms) {
@@ -267,6 +290,8 @@
       if (source == null || source === "" || source === to) continue;
       h = Number(h);
       if (mer && (h < 1 || h > 12)) continue;
+      const scheduled = !mer && !zoneToken && !incoming &&
+        schedulingTime(prefix, tail, !!min);
       if (
         !mer &&
         !min &&
@@ -280,6 +305,7 @@
       if (
         !mer &&
         min &&
+        !scheduled &&
         !/\b(at|by|around|for|until|call|meet|meeting|chat|talk|sync|start|ends?|book|free|available|schedule|appointment|tomorrow|tonight|today|lunch|dinner|breakfast)\b/i.test(
           text,
         ) &&
@@ -290,6 +316,7 @@
       if (
         !mer &&
         !min &&
+        !scheduled &&
         !/\b(?:at|by|around|for|until|tomorrow|tonight|today|call|meet)\s*$/i.test(
           prefix,
         )
@@ -301,18 +328,7 @@
           /\b(?:tonight|evening|afternoon|dinner|after work|after lunch|night)\b/i.test(
             text,
           );
-        if (
-          !am &&
-          !pm &&
-          !incoming &&
-          /\b(?:call|meet|chat|talk|sync|appointment|available|free)\b/i.test(
-            text,
-          ) &&
-          /\b(?:at|around|by)\s*$/i.test(prefix) &&
-          /^(?:\s+(?:tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday))?\s*[?!.]?\s*$/i.test(
-            tail,
-          )
-        ) {
+        if (!am && !pm && scheduled) {
           const date = dateFor(text, dateOf(parts(now, source)));
           if (date !== null) {
             const a = instant(

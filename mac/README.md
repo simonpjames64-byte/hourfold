@@ -16,7 +16,7 @@ The app requests a kilometer-scale fix on enable, launch, wake, system time-zone
 
 1. Open **Automatic drafts → Allow Accessibility…** in the menu bar. In **System Settings → Privacy & Security → Accessibility**, allow Hourfold. If needed, add the installed copy under Applications. Accessibility is a broad Mac permission. Recheck it after updating an ad hoc signed build.
 2. Type “Call tomorrow at 7pm?” into an unsent supported draft. Leave the cursor at the end for about a second. When the recipient’s zone is unknown, Hourfold adds your own. No contact setup is needed.
-3. Check **Automatic drafts** for the latest status. Turn individual apps on or off, or pause all automation there. **Open at login** is optional.
+3. Check **Automatic drafts** for the latest status. When you switch away, **Last check** can show the most recent decision for up to two minutes without displaying message text or recipient information. Turn individual apps on or off, or pause all automation there. **Open at login** is optional.
 4. To override estimates, choose **Save a person’s time zone…**. Overrides are local to the Mac and separate from browser settings.
 
 | App | How Hourfold tries to identify someone |
@@ -29,6 +29,8 @@ The app requests a kilometer-scale fix on enable, launch, wake, system time-zone
 
 In Messages, Hourfold listens for Accessibility value changes while the app is in front and also checks roughly every 100 ms. A draft ending in a question mark or exclamation point can be edited on the first check. A completed clock such as “7pm” gets a 140 ms pause, and a partial phrase such as “Call at 7” gets 400 ms. These are minimum pauses, not delivery deadlines. In other native apps, Hourfold checks approximately four times a second and waits at least 550 ms. It replaces one unambiguous time using macOS Accessibility selected-text editing.
 
+After sleep or a user session change, Hourfold discards pending checks and reconnects to the active editor. If a draft edit fails, it makes up to two further attempts after checking the current draft, cursor and recipient again. It leaves successful edits and Undo alone.
+
 Hourfold only edits the current draft. It cannot guarantee a change before a rapid Send. It never revises a sent message. [Apple’s editing feature](https://support.apple.com/guide/messages/ichtd68328c6/mac) is limited to eligible iMessages, and recipients can view edit history.
 
 Some versions of Messages only accept an update to the whole compose field. In that case Hourfold limits edits to the Messages body with one line, fewer than 2,000 UTF-16 units, no attachment placeholder and the cursor at the end. Whole-field replacement can affect rich text. It checks focus, recipient, selection and draft again before editing. It never uses the clipboard, simulates typing, triggers Send or delays a send. Sending immediately can beat the edit. Unsupported rich editors, changes to app labels, localized interfaces, multiple times and ambiguous phrases can leave the text unchanged. The parser skips common quoted reply markers and signatures but cannot identify every format. Check the draft again if you change the date, recipient or context after an edit. To stop edits, uncheck **Enable automatic drafts**.
@@ -38,8 +40,9 @@ Some versions of Messages only accept an update to the whole compose field. In t
 ## If nothing changes in Messages
 
 1. Press ⌘N in Messages and leave **To** blank. Click the message body and type “Can we call tomorrow at 7pm?” Keep Messages in front with the cursor at the end for two seconds. Your own zone should appear. Delete the test and press Escape. A known same-zone contact or a time that already includes a zone can intentionally stay unchanged.
-2. Check **Automatic drafts** for **Enable automatic drafts** and **Messages**. If you see **setup required** despite the switch being on, macOS may have retained an older build’s permission. Under **Privacy & Security → Accessibility**, remove the old Hourfold entry with the minus button. Add the installed copy with the plus button, enable it and reopen Hourfold.
-3. If the stale entry persists, quit Hourfold. Running `tccutil reset Accessibility com.hourfold.menubar` removes only Hourfold’s Accessibility approval. Reopen Hourfold, choose **Automatic drafts → Allow Accessibility…** and approve the current build. This requires a fresh user grant.
+2. Open **Automatic drafts** and check **Enable automatic drafts** and **Messages**. The status can explain a skipped edit, such as a matching time zone, an existing label or the cursor position. If a clearly timed draft stays unchanged after wake, try **Reconnect draft monitoring**. It refreshes the editor connection without changing system permissions.
+3. If you see **setup required** despite the switch being on, macOS may have retained an older build’s permission. Under **Privacy & Security → Accessibility**, remove the old Hourfold entry with the minus button. Add the installed copy with the plus button, enable it and reopen Hourfold.
+4. If the stale entry persists, quit Hourfold. Running `tccutil reset Accessibility com.hourfold.menubar` removes only Hourfold’s Accessibility approval. Reopen Hourfold, choose **Automatic drafts → Allow Accessibility…** and approve the current build. This requires a fresh user grant.
 
 ## Optional automatic lookups
 
@@ -55,7 +58,7 @@ Some versions of Messages only accept an update to the whole compose field. In t
 
 ## Optional Chrome pairing
 
-1. Load or update the 0.4.2 Chrome extension, reload its tabs and open its settings. Under **Connect the Mac menu bar app**, copy the extension ID.
+1. Load or update the 0.4.3 Chrome extension, reload its tabs and open its settings. Under **Connect the Mac menu bar app**, copy the extension ID.
 2. Choose **Connect Chrome…** in the Hourfold menu and paste the ID. Only pair your own Hourfold extension. The app registers a native messaging host with Google Chrome for this Mac user.
 3. In extension settings choose **Use Mac time zone** and grant native messaging access. Leave **Your time zone** on Automatic. A manual override takes priority. Chrome checks every two minutes while running. Select **Refresh connection** for an immediate check.
 
@@ -65,4 +68,4 @@ If the app moves, disconnect both sides and pair again. Before deleting the app,
 
 ## Verification
 
-Run `build/Hourfold.app/Contents/MacOS/Hourfold --self-test` from a Mac graphical session. It uses fictional inputs, private AppKit text views and fixed coordinates. The tests cover recipient matching, groups, time conversion, UTF-16 ranges, formatting, pause and undo behavior. They do not validate real cross-process Accessibility writes. Live app editors, real travel, location permission prompts, Chrome pairing and login behavior must also be checked on a consenting test device. See [database attribution](NOTICE.txt).
+Run `build/Hourfold.app/Contents/MacOS/Hourfold --self-test` from a Mac graphical session. It uses fictional inputs, private AppKit text views and fixed coordinates. The tests cover recipient matching, groups, time conversion, UTF-16 ranges, formatting, pause, undo, bounded retries and simulated power and session notifications. With an installed copy, the optional `--health` flag reports permission, automation and login settings without reading a draft. They do not validate real cross-process Accessibility writes. Live app editors, real travel, location permission prompts, Chrome pairing and login behavior must also be checked on a consenting test device. See [database attribution](NOTICE.txt).

@@ -194,6 +194,20 @@ struct QuietPeriod {
     var since: TimeInterval = 0
     var attempted: Int?
     var edited: Int?
+    private(set) var retryAfter:TimeInterval = 0
+    private var failureCount = 0
+    // A focus race or an editor that is still waking up can reject an edit.
+    // Only retry outright failures. Never retry a successful but unreadable
+    // write, and never fight the user's Undo.
+    mutating func record(_ result:DraftEdit, id:Int, updated:Int, at now:TimeInterval) {
+        if result == .retry && failureCount < 2 {
+            retryAfter = now + (failureCount == 0 ? 0.20 : 0.65)
+            failureCount += 1
+            return
+        }
+        attempted = id
+        if result == .verified || result == .unconfirmed { edited = updated }
+    }
     static func delay(_ draft:String, client:Client) -> TimeInterval {
         guard client == .messages else { return 0.55 }
         // Complete sentences can be processed on the first notification.
@@ -207,7 +221,9 @@ struct QuietPeriod {
             if last != edited && last != attempted { attempted = nil; edited = nil }
             last = fingerprint
             since = now
+            failureCount = 0
+            retryAfter = 0
         }
-        return now - since >= delay && attempted != fingerprint && edited != fingerprint
+        return now >= retryAfter && now - since >= delay && attempted != fingerprint && edited != fingerprint
     }
 }

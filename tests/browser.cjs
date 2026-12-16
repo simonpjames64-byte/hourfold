@@ -206,6 +206,13 @@ const extension = path.resolve(__dirname, "../extension");
         "Call at 7 Central time tomorrow?",
         host + " duplicate",
       );
+      await draft.fill("Does 7:30 work tomorrow?");
+      await draft.press(shortcut);
+      assert.equal(
+        await draft.innerText(),
+        "Does 7:30 Central time work tomorrow?",
+        host + " short time question",
+      );
       assert.equal(await p.innerText('[role="searchbox"]'), "Search at 7pm");
       if (host === "outlook.office.com" || host === "teams.microsoft.com") {
         await p.evaluate(() => {

@@ -164,3 +164,36 @@ test("Numbers pasted from Apple apps, Eastern overlays, and unknown numbers", ()
   }
   for (const value of ["212", "8005550148", "2125550148, 4155550148", "2125550148 ext 123"]) assert.equal(resolve(value), null);
 });
+
+for (const [input, expected] of [
+  ["Does 7:30 work tomorrow?", "Does 7:30 my time (8:30 your time) work tomorrow?"],
+  ["Tomorrow at 7?", "Tomorrow at 7 my time (8 your time)?"],
+  ["What about 7 tomorrow?", "What about 7 my time (8 your time) tomorrow?"],
+  ["Does 7 work for you?", "Does 7 my time (8 your time) work for you?"],
+  ["7:30 works for me", "7:30 my time (8:30 your time) works for me"],
+  ["Can we do 7 tomorrow?", "Can we do 7 my time (8 your time) tomorrow?"],
+  ["Can I ring you at 7 tomorrow?", "Can I ring you at 7 my time (8 your time) tomorrow?"],
+  ["How about 7:15?", "How about 7:15 my time (8:15 your time)?"],
+  ["Call at 7 on Thursday?", "Call at 7 my time (8 your time) on Thursday?"],
+  ["Does 7:30 sound good to you?", "Does 7:30 my time (8:30 your time) sound good to you?"],
+]) {
+  test("Messages scheduling prompt " + input, () => {
+    assert.equal(run(input), expected);
+    assert.equal(run(expected), expected);
+    assert.equal(run(input, { to: base.from }), input);
+    assert.equal(run(input, { incoming: true }), input);
+  });
+}
+test("short question with no recipient still gets a sender label", () => {
+  assert.equal(run("Does 7:30 work tomorrow?", { to: "" }), "Does 7:30 Central time work tomorrow?");
+});
+for (const input of [
+  "7", "7?", "Does 7 people work tomorrow?", "Does room 7 work tomorrow?",
+  "Does 7 dollars work?", "How about 7 tickets?", "How about a group of 7?",
+  "Does option 7 work?", "How about 7%?", "How about 7 or 8?",
+  "Does 7:30 PT work tomorrow?", "Does 7:30 work tomorrow or Friday?",
+  "Does 11:30 work tomorrow?", "Can we do 7 on May 7?", "Let's do 7 sets",
+  "Call at 7:30 or 8:30?", "Does a party of 7 work?", "Was the score 7:30?",
+  "Would 7 minutes work?", "What about 7 days?", "Does version 7 work?",
+  "The ratio is 7:30", "How about 7 of them?", "Under 7 works for me",
+]) test("safe skip " + input, () => assert.equal(run(input), input));

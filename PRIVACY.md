@@ -1,6 +1,6 @@
 # Hourfold privacy notes
 
-Mac and Chrome 0.4.2
+Mac and Chrome 0.4.3
 
 ## Drafts and received messages
 
@@ -12,7 +12,7 @@ Accessibility is a broad macOS permission. Hourfold uses it for the frontmost en
 
 Explicitly launching with `--diagnose` prints local status changes for up to 20 minutes. These include elapsed time, permissions, which supported app is active, editor capabilities, whether a zone was resolved and edit outcomes. This mode omits names, addresses, titles and message content. Normal launches leave it off.
 
-The app keeps brief state in memory including a draft fingerprint and detected recipient. User defaults store settings, optional saved contact identifiers and their time zones. Use **Automatic drafts → Forget a person** to remove overrides. Pause automation, turn off individual apps or disable incoming previews from the same menu. Revoke system permissions in Privacy & Security.
+The app keeps brief state in memory including a draft fingerprint and detected recipient. The menu can show the latest decision for up to two minutes after you leave an editor. This status includes the app name and the reason for an edit or skip. It omits the draft, names and numbers. Hourfold discards pending checks on sleep or user changes. User defaults store settings, optional saved contact identifiers and their time zones. Use **Automatic drafts → Forget a person** to remove overrides. Pause automation, turn off individual apps or disable incoming previews from the same menu. Revoke system permissions in Privacy & Security.
 
 **Location.** Off by default. With permission, Hourfold requests approximate positions from macOS and uses an offline map. Hourfold does not save coordinates, maintain a location history or call a geocoding service. macOS manages its underlying location service.
 

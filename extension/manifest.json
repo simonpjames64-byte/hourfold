@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Hourfold \u2022 Local time for conversations",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Add local times to plans in Gmail, Outlook, Teams and WhatsApp Web. Unknown recipients see your time zone.",
   "permissions": ["storage", "alarms"],
   "optional_permissions": ["nativeMessaging"],

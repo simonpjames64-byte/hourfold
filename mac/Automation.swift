@@ -7,6 +7,7 @@ struct NativeState {
     var peer:String? = nil
     var client:Client? = nil
     var revisit:TimeInterval? = nil
+    var decision = false
 }
 
 private final class Observer {
@@ -15,6 +16,7 @@ private final class Observer {
     private var contextKey = ""
     private var retryAt: TimeInterval = 0
     private var retryID: Int?
+    private var retryCaret:Int?
     private var previous = NativeState(status:"Ready")
     func reset() {
         quiet = QuietPeriod()
@@ -22,9 +24,9 @@ private final class Observer {
         contextKey = ""
         retryID = nil
     }
-    func tick(client:Client, pid:pid_t, home:String, prefs:UserDefaults) -> NativeState {
+    func tick(client:Client, pid:pid_t, home:String, prefs:UserDefaults, active:()->Bool) -> NativeState {
         var ready = NativeState(status:client.name + " · waiting for a draft",client:client)
-        guard let focus = NativeContext.focused(client,pid) else { reset(); Diagnostics.report("editor","unavailable"); return ready }
+        guard active(), let focus = NativeContext.focused(client,pid) else { reset(); Diagnostics.report("editor","unavailable"); return ready }
         let context = "\(pid):\(CFHash(focus.field.ref)):\(focus.title.hashValue):\(focus.hints.hashValue):\(home)"
         if contextKey != context { reset(); contextKey = context }
         let saved = prefs.dictionary(forKey:"nativePeople") as? [String:String] ?? [:]
@@ -38,6 +40,7 @@ private final class Observer {
         }
         guard focus.editor && (editable || plain) else {
             quiet = QuietPeriod()
+            retryID = nil
             // Incoming previews are local and read-only. Skip unknown senders unless the text has an explicit zone.
             guard prefs.bool(forKey:"nativeReading"), ["AXStaticText","AXTextArea","AXWebArea","AXTextField"].contains(focus.role),
                   !focus.field.writable("AXValue"), !editable else { return ready }
@@ -55,6 +58,7 @@ private final class Observer {
               let draft = focus.field.draftText, !draft.isEmpty, draft.utf16.count <= 12000,
               draft.contains(where:{$0.isNumber}) else {
             quiet = QuietPeriod()
+            retryID = nil
             return ready
         }
         Diagnostics.report("read","draft available")
@@ -65,58 +69,77 @@ private final class Observer {
         let delay = QuietPeriod.delay(draft,client:client)
         guard quiet.ready(id,at:now,delay:delay) else {
             if quiet.attempted == id || quiet.edited == id { return previous }
-            if client == .messages { ready.revisit = max(0.01,quiet.since + delay - now) }
+            if client == .messages { ready.revisit = max(0.01,max(quiet.retryAfter,quiet.since + delay) - now) }
             return ready
         }
         // Address fields can settle later than the body. Retry slowly while text is unchanged.
-        if retryID == id && now < retryAt { return previous }
+        if retryID == id && retryCaret == range.location && now < retryAt { return previous }
         retryAt = now + 1.5
         retryID = id
+        retryCaret = range.location
+        guard active() else { return ready }
         let peer = focus.recipient()
         func state(_ s:String) -> NativeState {
-            previous = NativeState(status:client.name+" · "+s,peer:peer,client:client)
+            previous = NativeState(status:client.name+" · "+s,peer:peer,client:client,decision:true)
             return previous
         }
+        if plain && range.location != draft.utf16.count { return state("move the cursor to the end") }
         let target = peer.flatMap { rules.automaticZone($0,client:client,saved:saved,useArea:area,title:focus.title) } ?? ""
         Diagnostics.report("plan",target.isEmpty ? "sender" : "resolved")
-        guard let patch = rules.patch(draft,caret:range.location,from:home,to:target) else { return state("no clear time to change") }
-        guard prefs.bool(forKey:"nativeEnabled"), prefs.bool(forKey:client.rawValue), AXIsProcessTrusted() else { return ready }
-        if plain && range.location != draft.utf16.count { return state("move the cursor to the end") }
-        quiet.attempted = id
-        if focus.apply(patch,draft:draft,original:range,peer:peer) {
-            var result = Hasher()
-            result.combine(patch.updated); result.combine(home); result.combine(saved); result.combine(area)
-            quiet.edited = result.finalize()
-            Diagnostics.report("edit","verified")
-            previous = state(target.isEmpty ? "your zone added" : "both times added")
-        } else {
-            Diagnostics.report("edit","unsupported or changed")
-            previous = state("draft changed or editor unsupported")
+        if !home.isEmpty && target == home { return state("same time zone") }
+        guard let patch = rules.patch(draft,caret:range.location,from:home,to:target) else {
+            if draft.matches(#"\b(my time|your time|central time|eastern time|pacific time|mountain time|[ECMP][DS]?T|GMT|UTC)\b"#) {
+                return state("time zone already included")
+            }
+            return state("no single clear time · try 7pm")
         }
-        return previous
+        guard active(), prefs.bool(forKey:"nativeEnabled"), prefs.bool(forKey:client.rawValue), AXIsProcessTrusted() else { return ready }
+        let outcome = focus.apply(patch,draft:draft,original:range,peer:peer,active:active)
+        var result = Hasher()
+        result.combine(patch.updated); result.combine(home); result.combine(saved); result.combine(area)
+        quiet.record(outcome,id:id,updated:result.finalize(),at:ProcessInfo.processInfo.systemUptime)
+        switch outcome {
+        case .verified:
+            Diagnostics.report("edit","verified")
+            return state(target.isEmpty ? "your zone added" : "both times added")
+        case .unconfirmed:
+            return state("check the draft · edit unconfirmed")
+        case .unsupported:
+            return state("unsupported draft format")
+        case .retry:
+            retryID = nil
+            Diagnostics.report("edit","draft changed or write rejected")
+            if quiet.attempted == id { return state("editor did not accept the change") }
+            return ready
+        }
     }
 }
 
 final class Automation: NSObject {
     private let prefs = UserDefaults.standard
-    private let worker = DispatchQueue(label:"com.hourfold.accessibility",qos:.userInitiated)
-    private let observer = Observer()
+    private let lifecycle = DraftLifecycle()
+    private var worker = DispatchQueue(label:"com.hourfold.accessibility",qos:.userInitiated)
+    private var observer = Observer()
+    private var lastDecision:(status:String,time:TimeInterval)?
     private var timer:Timer?
     private var busy = false
     private var pending = false
     private var revisit:DispatchWorkItem?
     private var notificationObserver:AXObserver?
     private var messagesPID:pid_t?
+    private var reconnectAt:TimeInterval = 0
     // Deliver only a wake-up on change. Read the focused field on the worker
     // after rechecking the foreground app. No keys or event contents are read.
     private func observeMessages(_ pid:pid_t?) {
-        guard messagesPID != pid else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if messagesPID == pid && (pid == nil || notificationObserver != nil || now < reconnectAt) { return }
         if let observer = notificationObserver {
             CFRunLoopRemoveSource(CFRunLoopGetMain(),AXObserverGetRunLoopSource(observer),.commonModes)
         }
         notificationObserver = nil
         messagesPID = pid
         guard let pid else { return }
+        reconnectAt = now + 3
         var created:AXObserver?
         guard AXObserverCreate(pid,{ _,_,_,info in
             guard let info else { return }
@@ -139,6 +162,24 @@ final class Automation: NSObject {
         }
     }
     @objc private func foregroundChanged() { poll() }
+    private func resetMonitoring() {
+        revisit?.cancel()
+        revisit = nil
+        observeMessages(nil)
+        pending = false
+        busy = false
+        // Do not wait behind an earlier system call. Old completions retain
+        // their own observer and cannot change this session's state or draft.
+        worker = DispatchQueue(label:"com.hourfold.accessibility",qos:.userInitiated)
+        observer = Observer()
+        lastDecision = nil
+        update(NativeState(status:"Waiting for a supported app"))
+        Diagnostics.report("monitor",lifecycle.suspended ? "suspended" : "resumed")
+        if !lifecycle.suspended { poll() }
+    }
+    @objc private func reconnect() {
+        lifecycle.reset(suspended:lifecycle.suspended)
+    }
     private func schedule(_ delay:Double) {
         revisit?.cancel()
         let item = DispatchWorkItem { [weak self] in self?.poll() }
@@ -152,6 +193,7 @@ final class Automation: NSObject {
     func start() {
         prefs.register(defaults:["nativeEnabled":true,"nativeReading":true,"nativeArea":true,
             Client.outlook.rawValue:true, Client.teams.rawValue:true, Client.mail.rawValue:true,Client.messages.rawValue:true,Client.slack.rawValue:true])
+        lifecycle.didReset = { [weak self] in self?.resetMonitoring() }
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(foregroundChanged),name:NSWorkspace.didActivateApplicationNotification,object:nil)
         timer = Timer.scheduledTimer(withTimeInterval:0.25,repeats:true) { [weak self] _ in self?.poll() }
         timer?.tolerance = 0.04
@@ -159,10 +201,11 @@ final class Automation: NSObject {
     }
     private func update(_ next:NativeState) {
         if state.incoming != next.incoming { display(next.incoming) }
+        if next.decision { lastDecision = (next.status,ProcessInfo.processInfo.systemUptime) }
         state = next
     }
     private func poll() {
-        guard !busy else { return }
+        guard !lifecycle.suspended, !busy else { return }
         revisit?.cancel()
         revisit = nil
         Diagnostics.health()
@@ -173,16 +216,19 @@ final class Automation: NSObject {
             observeMessages(nil)
             if state.client != nil {
                 update(NativeState(status:"Waiting for a supported app"))
-                worker.async { self.observer.reset() }
+                worker.async { [observer] in observer.reset() }
             }
             return
         }
         observeMessages(client == .messages ? app.processIdentifier : nil)
         busy = true
-        let pid = app.processIdentifier, zone = home()
-        worker.async {
-            let next = autoreleasepool { self.observer.tick(client:client,pid:pid,home:zone,prefs:self.prefs) }
+        let pid = app.processIdentifier, zone = home(), session = lifecycle.session
+        worker.async { [observer] in
+            let next = autoreleasepool {
+                observer.tick(client:client,pid:pid,home:zone,prefs:self.prefs,active:{ session.active })
+            }
             DispatchQueue.main.async {
+                guard session.active else { return }
                 self.busy = false
                 if self.enabled && self.prefs.bool(forKey:client.rawValue) && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid {
                     self.update(next)
@@ -206,7 +252,14 @@ final class Automation: NSObject {
         root.submenu = menu
         row("Enable automatic drafts",#selector(toggle(_:)),"nativeEnabled")
         if !trusted { row("Allow Accessibility…",#selector(authorize)) }
-        else { row(enabled ? state.status : "Paused",nil) }
+        else {
+            row(enabled ? state.status : "Paused",nil)
+            if enabled, let last = lastDecision, last.status != state.status,
+               ProcessInfo.processInfo.systemUptime - last.time < 120 {
+                row("Last check · " + last.status,nil)
+            }
+            if enabled { row("Reconnect draft monitoring",#selector(reconnect)) }
+        }
         menu.addItem(.separator())
         for c in Client.allCases { row(c.name,#selector(toggle(_:)),c.rawValue) }
         menu.addItem(.separator())
@@ -243,8 +296,7 @@ final class Automation: NSObject {
     @objc func toggle(_ sender:NSMenuItem) {
         guard let key = sender.representedObject as? String else { return }
         prefs.set(!prefs.bool(forKey:key),forKey:key)
-        update(NativeState(status:"Waiting for a supported app"))
-        worker.async { self.observer.reset() }
+        reconnect()
     }
     @objc func forget(_ sender:NSMenuItem) {
         guard let key = sender.representedObject as? String else { return }

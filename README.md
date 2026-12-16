@@ -7,6 +7,7 @@ Hourfold adds time zones to scheduling messages as you write. No saved contacts 
 | Call tomorrow at 7pm? | **Known New York recipient** · Call tomorrow at 7pm my time (8pm your time)? |
 | Call tomorrow at 7pm? | **Unknown recipient or group** · Call tomorrow at 7pm Central time? |
 | Can we call at 7 tomorrow? | **New York recipient** · Can we call at 7 my time (8 your time) tomorrow? |
+| Does 7:30 work tomorrow? | **New York recipient** · Does 7:30 my time (8:30 your time) work tomorrow? |
 | Can we call at 7 tomorrow? | **Unknown recipient** · Can we call at 7 Central time tomorrow? |
 
 If the other person's time is known and identical, Hourfold leaves it alone. For an unknown recipient, common North American zones get a regional label. Other zones use the event’s UTC offset, including daylight saving changes. When AM and PM give the same clock change and both stay in the same half of the same day, Hourfold can show both hours without guessing AM or PM. Ambiguous conversions are skipped.
@@ -22,7 +23,7 @@ If the other person's time is known and identical, Hourfold leaves it alone. For
 
 ### Mac
 
-Download the Mac ZIP, unzip it and place Hourfold.app in Applications. Open Hourfold and click the clock with two arrows. Under **Automatic drafts**, allow Accessibility. Choose the recipient first. Try a draft ending in “Call at 7pm?” and look for the edit before sending. Hourfold never delays Send or changes delivered messages. If an update leaves **setup required** visible, [refresh the Accessibility permission](mac/README.md#if-nothing-changes-in-messages). Use **Open at login** to keep Hourfold available.
+Download the Mac ZIP, unzip it and place Hourfold.app in Applications. Open Hourfold and click the clock with two arrows. Under **Automatic drafts**, allow Accessibility. Choose the recipient first. Try a draft ending in “Call at 7pm?” and look for the edit before sending. Hourfold never delays Send or changes delivered messages. If an update leaves **setup required** visible, [refresh the Accessibility permission](mac/README.md#if-nothing-changes-in-messages). Use **Open at login** to keep Hourfold available. The Mac app reconnects after wake. Check **Automatic drafts** for a reason if a draft stays unchanged.
 
 Contacts, Slack profiles and travel detection are optional. Without them, the sender label still works. The Apple silicon build requires macOS 13 or later. It is locally signed and has not been notarized by Apple. Downloaded copies may be blocked. See [Mac setup and build instructions](mac/README.md).
 
