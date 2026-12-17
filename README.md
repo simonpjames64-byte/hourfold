@@ -45,7 +45,7 @@ Contacts, Slack profiles and travel detection are optional. Without them, the se
 
 ## Development
 
-The shared engine is in `extension/engine.js`. Browser adapters live in `extension/content.js`. Mac integrations and diagnostics are in `mac/`. Source code is [MIT licensed](LICENSE). The [offline boundary data](mac/NOTICE.txt) is separately licensed under ODbL.
+See [How Hourfold edits another app's draft](docs/DRAFT-EDITING.md) for the Swift call path, a worked text range and how to handle a slow rewrite. The shared engine is in `extension/engine.js`. Browser adapters live in `extension/content.js`. Mac integrations and diagnostics are in `mac/`. Source code is [MIT licensed](LICENSE). The [offline boundary data](mac/NOTICE.txt) is separately licensed under ODbL.
 
 - Run `node --test tests/engine.test.cjs` with Node 22.
 - For offline browser fixtures, install `npm install --no-save --package-lock=false playwright-core@1.53.1`, then run `npx playwright-core install chromium` and `node tests/browser.cjs`. Set `CHROME_PATH` to use an existing Chrome for Testing executable.

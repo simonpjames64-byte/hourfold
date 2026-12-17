@@ -1,6 +1,6 @@
 # Hourfold privacy notes
 
-Mac and Chrome 0.4.3
+Mac 0.4.4 and Chrome 0.4.3
 
 ## Drafts and received messages
 
@@ -10,7 +10,7 @@ Conversion runs on the device. There is no Hourfold backend, analytics or remote
 
 Accessibility is a broad macOS permission. Hourfold uses it for the frontmost enabled app among Messages, Mail, Outlook, Teams and Slack. While Messages is in front, a value change notification can trigger an immediate check of the focused control. Hourfold does not intercept Send. It inspects focused controls, labels, titles, relevant recipient fields, selection and draft text. Incoming previews may also inspect focused read-only text or selected text. Automatic editing uses selected-text replacement where available. Messages may require replacing the value of the focused single-line compose field. The separate manual converter only writes to the clipboard when you choose Copy.
 
-Explicitly launching with `--diagnose` prints local status changes for up to 20 minutes. These include elapsed time, permissions, which supported app is active, editor capabilities, whether a zone was resolved and edit outcomes. This mode omits names, addresses, titles and message content. Normal launches leave it off.
+Hourfold checks whether the screen is active and the current user is at the console to pause or resume monitoring. These checks and the time spent asleep stay in memory. Explicitly launching with `--diagnose` prints local status changes for up to 20 minutes of awake time. These include elapsed time, permissions, monitor recovery, which supported app is active, editor capabilities, whether a zone was resolved and edit outcomes. This mode omits names, addresses, titles and message content. Normal launches leave it off.
 
 The app keeps brief state in memory including a draft fingerprint and detected recipient. The menu can show the latest decision for up to two minutes after you leave an editor. This status includes the app name and the reason for an edit or skip. It omits the draft, names and numbers. Hourfold discards pending checks on sleep or user changes. User defaults store settings, optional saved contact identifiers and their time zones. Use **Automatic drafts → Forget a person** to remove overrides. Pause automation, turn off individual apps or disable incoming previews from the same menu. Revoke system permissions in Privacy & Security.
 

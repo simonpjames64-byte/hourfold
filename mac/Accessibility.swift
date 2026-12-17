@@ -161,7 +161,7 @@ struct NativeContext {
                   !draft.contains("\n"), !draft.contains("\r"), !draft.contains("\u{fffc}") else { return .unsupported }
             guard original.location == draft.utf16.count, original.length == 0,
                   current(), recipient() == peer, current(), field.selection == original,
-                  field.body == draft, active() else { return .retry }
+                  field.body == draft, DraftDesktop.available(), active() else { return .retry }
             let result = AXUIElementSetAttributeValue(field.ref,"AXValue" as CFString,patch.updated as CFString)
             guard field.body == patch.updated else { return result == .success ? .unconfirmed : .retry }
             if active(), current(), field.writable("AXSelectedTextRange"), field.body == patch.updated {
@@ -171,16 +171,17 @@ struct NativeContext {
         }
         guard current(), recipient() == peer, current(), field.draftText == draft,
               field.selection == original, field.writable("AXSelectedTextRange"),
-              field.writable("AXSelectedText"), active(), field.select(patch.selection) else { return .retry }
+              field.writable("AXSelectedText"), DraftDesktop.available(), active(), field.select(patch.selection) else { return .retry }
         // If the user moved the caret or edited during the round trip, relinquish control.
         guard field.selection == patch.selection, field.draftText == draft, current(),
-              (field.read("AXSelectedText") as? String ?? field.stringForRange(patch.selection)) == (draft as NSString).substring(with:patch.selection), active() else {
-            if field.selection == patch.selection && field.draftText == draft && current() { _ = field.select(original) }
+              (field.read("AXSelectedText") as? String ?? field.stringForRange(patch.selection)) == (draft as NSString).substring(with:patch.selection),
+              DraftDesktop.available(), active() else {
+            if active() && field.selection == patch.selection && field.draftText == draft && current() && DraftDesktop.available() { _ = field.select(original) }
             return .retry
         }
         let success = AXUIElementSetAttributeValue(field.ref,"AXSelectedText" as CFString,patch.replacement as CFString) == .success
         if field.draftText != patch.updated {
-            if field.draftText == draft && field.selection == patch.selection && current() { _ = field.select(original) }
+            if active() && field.draftText == draft && field.selection == patch.selection && current() && DraftDesktop.available() { _ = field.select(original) }
             return success ? .unconfirmed : .retry
         }
         if active(), current(), let after = field.selection, after.length == 0,

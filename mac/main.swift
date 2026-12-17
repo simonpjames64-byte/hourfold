@@ -239,7 +239,7 @@ if let arg = CommandLine.arguments.dropFirst().first, arg.hasPrefix("chrome-exte
     let drafts = (settings.object(forKey:"nativeEnabled") as? Bool) ?? true
     let messages = (settings.object(forKey:Client.messages.rawValue) as? Bool) ?? true
     let contacts = settings.bool(forKey:"useDirectory")
-    print("accessibility=\(AXIsProcessTrusted()) contacts=\(People.allowed) lookup=\(contacts) drafts=\(drafts) messages=\(messages) login=\(SMAppService.mainApp.status == .enabled)")
+    print("accessibility=\(AXIsProcessTrusted()) contacts=\(People.allowed) lookup=\(contacts) drafts=\(drafts) messages=\(messages) login=\(SMAppService.mainApp.status == .enabled) desktop=\(DraftDesktop.available())")
 } else if CommandLine.arguments.contains("--self-test") {
     let map = try! ZoneMap(resource("zones","bin"))
     for (lat,lon,expected) in [(41.878,-87.63,"America/Chicago"),(40.71,-74.006,"America/New_York"),(51.5,-0.12,"Europe/London"),(35.68,139.69,"Asia/Tokyo"),(-33.86,151.21,"Australia/Sydney")] {

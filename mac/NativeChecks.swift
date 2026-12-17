@@ -118,6 +118,10 @@ func checkNativeIntegrations() {
     let call = "Can we call tomorrow at 7pm?"
     let resolved = rules.zone(number!,client:messages,saved:[:],useArea:true)!
     check(rules.patch(call,caret:call.utf16.count,from:central,to:resolved)?.updated == "Can we call tomorrow at 7pm my time (8pm your time)?","212 end to end")
+    let question = "How does tomorrow at 2 work?"
+    check(rules.patch(question,caret:question.utf16.count,from:central,to:resolved)?.updated ==
+          "How does tomorrow at 2 my time (3 your time) work?","212 question with time between words")
+    check(QuietPeriod.delay(question,client:messages) == 0,"complete scheduling question is immediate")
     check(rules.patch("Call at 7 tomorrow?",caret:19,from:central,to:resolved)?.updated == "Call at 7 my time (8 your time) tomorrow?","ambiguous meridiem with invariant offset")
     var fast = QuietPeriod()
     check(fast.ready(1,at:0,delay:QuietPeriod.delay(call,client:messages)),"immediate question")
@@ -152,7 +156,8 @@ func checkNativeIntegrations() {
         check(!terminal.ready(8,at:10,delay:0),"do not repeat unconfirmed or unsupported edits")
     }
     let center = NotificationCenter()
-    let lifecycle = DraftLifecycle(center:center)
+    var desktop = true, elapsed:TimeInterval = 0, slept:TimeInterval = 0
+    let lifecycle = DraftLifecycle(center:center, desktopAvailable:{ desktop }, sleepTime:{ slept }, uptime:{ elapsed })
     var resets = 0
     lifecycle.didReset = { resets += 1 }
     for (sleep,wake) in [(NSWorkspace.willSleepNotification,NSWorkspace.didWakeNotification),
@@ -168,10 +173,90 @@ func checkNativeIntegrations() {
     let stale = lifecycle.session
     center.post(name:NSWorkspace.didWakeNotification,object:nil)
     check(!stale.active && lifecycle.session.active,"wake without sleep notification")
+    desktop = false
     center.post(name:NSWorkspace.sessionDidResignActiveNotification,object:nil)
     center.post(name:NSWorkspace.screensDidWakeNotification,object:nil)
     check(lifecycle.suspended && !lifecycle.session.active,"do not resume for another user")
+    desktop = true
     center.post(name:NSWorkspace.sessionDidBecomeActiveNotification,object:nil)
     check(!lifecycle.suspended && lifecycle.session.active,"resume for the original user")
+    for sleep in [NSWorkspace.willSleepNotification,NSWorkspace.screensDidSleepNotification,
+                  NSWorkspace.sessionDidResignActiveNotification] {
+        let before = lifecycle.session
+        center.post(name:sleep,object:nil)
+        lifecycle.reconcile(force:true)
+        check(lifecycle.suspended && !before.active,"ignore a stale foreground signal during sleep")
+        desktop = false
+        elapsed += 2
+        lifecycle.reconcile()
+        check(lifecycle.suspended,"no recovery into an inactive desktop")
+        desktop = true
+        elapsed += 2
+        lifecycle.reconcile()
+        check(!lifecycle.suspended && lifecycle.session.active && !before.active,"automatic recovery with no wake event")
+    }
+    center.post(name:NSWorkspace.screensDidSleepNotification,object:nil)
+    desktop = false
+    lifecycle.reconnect()
+    check(lifecycle.suspended,"manual reconnect respects a locked desktop")
+    desktop = true
+    lifecycle.reconnect()
+    check(!lifecycle.suspended && lifecycle.session.active,"manual reconnect clears stale suspension")
+    let overnight = lifecycle.session
+    slept += 3600
+    check(!overnight.active,"worker blocks a pre-sleep write before the first timer callback")
+    lifecycle.reconcile()
+    check(!lifecycle.suspended && lifecycle.session.active && !overnight.active,"lost both notifications")
+    let stable = lifecycle.session
+    for _ in 0..<20 { elapsed += 0.25; lifecycle.reconcile() }
+    check(stable === lifecycle.session,"stable polling preserves draft and undo state")
+    desktop = false
+    lifecycle.reconcile(force:true)
+    check(lifecycle.suspended && !stable.active,"suspend from evidence without any sleep notification")
+    desktop = true
+    lifecycle.reconcile(force:true)
+    check(lifecycle.session.active && !lifecycle.suspended,"foreground change recovers before the next timer")
+    let sessionInfo:[String:Any] = [kCGSessionOnConsoleKey as String:true,kCGSessionLoginDoneKey as String:true,
+                                   kCGSessionUserIDKey as String:getuid()]
+    check(DraftDesktop.isCurrentUser(sessionInfo),"current console user")
+    check(!DraftDesktop.isCurrentUser([:]),"missing session details")
+    for (key,value) in [(kCGSessionOnConsoleKey as String,false as Any),(kCGSessionLoginDoneKey as String,false as Any),
+                        (kCGSessionUserIDKey as String,getuid() &+ 1 as Any),("CGSSessionScreenIsLocked",true as Any)] {
+        var invalid = sessionInfo
+        invalid[key] = value
+        check(!DraftDesktop.isCurrentUser(invalid),"inactive, locked or switched user")
+    }
+    var work = DraftWork()
+    let slow = lifecycle.session
+    check(work.begin(slow,at:0) && !work.begin(slow,at:1),"one worker at a time")
+    check(!work.stalled(at:3.99) && work.stalled(at:4),"detect stalled request")
+    lifecycle.reconnect(); work.reset()
+    let newer = lifecycle.session
+    check(work.begin(newer,at:5) && !work.finish(slow) && work.busy,"stale completions cannot release another worker")
+    check(work.finish(newer) && !work.busy,"fresh work can complete")
+    let blocked = lifecycle.session
+    check(work.begin(blocked,at:6),"start blocked request")
+    lifecycle.reconnect(); work.reset()
+    let replacement = lifecycle.session
+    check(work.begin(replacement,at:10),"allow one recovery worker")
+    lifecycle.reconnect(); work.reset()
+    check(!work.begin(lifecycle.session,at:14),"bound blocked requests")
+    check(!work.finish(blocked) && work.begin(lifecycle.session,at:15),"resume when a blocked call returns")
+    check(!work.finish(replacement) && work.finish(lifecycle.session),"ignore obsolete response")
+    // Exercise the real main-run-loop timer and suspension guard. Supplying
+    // no foreground app prevents any reads from a user's actual editors.
+    var polls = 0
+    let monitor = Automation(lifecycle:lifecycle, foreground:{ polls += 1; return nil })
+    monitor.start()
+    let beforeSleep = polls
+    center.post(name:NSWorkspace.willSleepNotification,object:nil)
+    elapsed += 2
+    let deadline = Date().addingTimeInterval(2)
+    while polls == beforeSleep && Date() < deadline {
+        RunLoop.main.run(until:Date().addingTimeInterval(0.05))
+    }
+    check(polls > beforeSleep && lifecycle.session.active && !lifecycle.suspended,
+          "timer resumes monitoring without activation, wake notification or manual intervention")
+    withExtendedLifetime(monitor) {}
     print("PASS: \(passed) native adapter, recipient, draft, selection and timing checks")
 }

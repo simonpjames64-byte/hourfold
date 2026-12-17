@@ -8,6 +8,7 @@ struct NativeState {
     var client:Client? = nil
     var revisit:TimeInterval? = nil
     var decision = false
+    var editing = false
 }
 
 private final class Observer {
@@ -54,6 +55,7 @@ private final class Observer {
             guard let label = rules.incoming(selection,from:source,to:home), focus.current() else { return ready }
             return NativeState(status:client.name + " · " + label,incoming:label,peer:person,client:client)
         }
+        ready.editing = true
         guard let range = focus.field.selection, range.length == 0,
               let draft = focus.field.draftText, !draft.isEmpty, draft.utf16.count <= 12000,
               draft.contains(where:{$0.isNumber}) else {
@@ -80,7 +82,7 @@ private final class Observer {
         guard active() else { return ready }
         let peer = focus.recipient()
         func state(_ s:String) -> NativeState {
-            previous = NativeState(status:client.name+" · "+s,peer:peer,client:client,decision:true)
+            previous = NativeState(status:client.name+" · "+s,peer:peer,client:client,decision:true,editing:true)
             return previous
         }
         if plain && range.location != draft.utf16.count { return state("move the cursor to the end") }
@@ -117,17 +119,25 @@ private final class Observer {
 
 final class Automation: NSObject {
     private let prefs = UserDefaults.standard
-    private let lifecycle = DraftLifecycle()
+    private let lifecycle:DraftLifecycle
+    private let foreground:()->NSRunningApplication?
     private var worker = DispatchQueue(label:"com.hourfold.accessibility",qos:.userInitiated)
     private var observer = Observer()
     private var lastDecision:(status:String,time:TimeInterval)?
     private var timer:Timer?
-    private var busy = false
+    private var work = DraftWork()
     private var pending = false
+    private var activity:NSObjectProtocol?
     private var revisit:DispatchWorkItem?
     private var notificationObserver:AXObserver?
     private var messagesPID:pid_t?
     private var reconnectAt:TimeInterval = 0
+    init(lifecycle:DraftLifecycle = DraftLifecycle(),
+         foreground:@escaping ()->NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }) {
+        self.lifecycle = lifecycle
+        self.foreground = foreground
+        super.init()
+    }
     // Deliver only a wake-up on change. Read the focused field on the worker
     // after rechecking the foreground app. No keys or event contents are read.
     private func observeMessages(_ pid:pid_t?) {
@@ -144,7 +154,7 @@ final class Automation: NSObject {
         guard AXObserverCreate(pid,{ _,_,_,info in
             guard let info else { return }
             let automation = Unmanaged<Automation>.fromOpaque(info).takeUnretainedValue()
-            if automation.busy { automation.pending = true }
+            if automation.work.busy { automation.pending = true }
             else { automation.poll() }
         },&created) == .success, let observer = created else { return }
         let app = AXUIElementCreateApplication(pid)
@@ -157,28 +167,50 @@ final class Automation: NSObject {
         CFRunLoopAddSource(CFRunLoopGetMain(),AXObserverGetRunLoopSource(observer),.commonModes)
     }
     deinit {
+        timer?.invalidate()
+        revisit?.cancel()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
         if let observer = notificationObserver {
             CFRunLoopRemoveSource(CFRunLoopGetMain(),AXObserverGetRunLoopSource(observer),.commonModes)
         }
     }
-    @objc private func foregroundChanged() { poll() }
+    // Keep draft checks responsive only in a recognized editor.
+    // Release the activity on sleep, app switch, pause or lost permission.
+    private func keepResponsive(_ needed:Bool) {
+        if needed && activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options:.userInitiatedAllowingIdleSystemSleep,
+                reason:"Update active message drafts")
+        } else if !needed, let activity {
+            ProcessInfo.processInfo.endActivity(activity)
+            self.activity = nil
+        }
+    }
+    @objc private func foregroundChanged() {
+        keepResponsive(false)
+        lifecycle.reconcile(force:true)
+        if work.busy { pending = true }
+        poll()
+    }
     private func resetMonitoring() {
         revisit?.cancel()
         revisit = nil
         observeMessages(nil)
+        keepResponsive(false)
         pending = false
-        busy = false
+        work.reset()
         // Do not wait behind an earlier system call. Old completions retain
         // their own observer and cannot change this session's state or draft.
         worker = DispatchQueue(label:"com.hourfold.accessibility",qos:.userInitiated)
         observer = Observer()
         lastDecision = nil
-        update(NativeState(status:"Waiting for a supported app"))
+        update(NativeState(status:lifecycle.suspended ? "Waiting for the active desktop" : "Waiting for a supported app"))
         Diagnostics.report("monitor",lifecycle.suspended ? "suspended" : "resumed")
-        if !lifecycle.suspended { poll() }
+        // A reset may originate inside poll(). Never reenter it synchronously.
+        if !lifecycle.suspended { schedule(0) }
     }
     @objc private func reconnect() {
-        lifecycle.reset(suspended:lifecycle.suspended)
+        lifecycle.reconnect()
     }
     private func schedule(_ delay:Double) {
         revisit?.cancel()
@@ -195,8 +227,11 @@ final class Automation: NSObject {
             Client.outlook.rawValue:true, Client.teams.rawValue:true, Client.mail.rawValue:true,Client.messages.rawValue:true,Client.slack.rawValue:true])
         lifecycle.didReset = { [weak self] in self?.resetMonitoring() }
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(foregroundChanged),name:NSWorkspace.didActivateApplicationNotification,object:nil)
-        timer = Timer.scheduledTimer(withTimeInterval:0.25,repeats:true) { [weak self] _ in self?.poll() }
-        timer?.tolerance = 0.04
+        let heartbeat = Timer(timeInterval:0.25,repeats:true) { [weak self] _ in self?.poll() }
+        heartbeat.tolerance = 0.04
+        RunLoop.main.add(heartbeat,forMode:.common)
+        timer = heartbeat
+        Diagnostics.report("monitor",lifecycle.suspended ? "suspended" : "started")
         poll()
     }
     private func update(_ next:NativeState) {
@@ -205,15 +240,25 @@ final class Automation: NSObject {
         state = next
     }
     private func poll() {
-        guard !lifecycle.suspended, !busy else { return }
+        lifecycle.reconcile()
+        guard !lifecycle.suspended else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if work.stalled(at:now) {
+            Diagnostics.report("recovery","worker timeout")
+            lifecycle.reconnect()
+            return
+        }
+        guard !work.busy else { return }
         revisit?.cancel()
         revisit = nil
         Diagnostics.health()
-        Diagnostics.report("active",Client(rawValue:NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")?.name ?? "other")
-        guard enabled, let app = NSWorkspace.shared.frontmostApplication,
+        let front = foreground()
+        Diagnostics.report("active",Client(rawValue:front?.bundleIdentifier ?? "")?.name ?? "other")
+        guard enabled, let app = front,
               let client = Client(rawValue:app.bundleIdentifier ?? ""), prefs.bool(forKey:client.rawValue),
               AXIsProcessTrusted() else {
             observeMessages(nil)
+            keepResponsive(false)
             if state.client != nil {
                 update(NativeState(status:"Waiting for a supported app"))
                 worker.async { [observer] in observer.reset() }
@@ -221,20 +266,24 @@ final class Automation: NSObject {
             return
         }
         observeMessages(client == .messages ? app.processIdentifier : nil)
-        busy = true
         let pid = app.processIdentifier, zone = home(), session = lifecycle.session
+        guard work.begin(session,at:now) else {
+            keepResponsive(false)
+            update(NativeState(status:"Waiting for the editor to respond",client:client))
+            return
+        }
         worker.async { [observer] in
             let next = autoreleasepool {
                 observer.tick(client:client,pid:pid,home:zone,prefs:self.prefs,active:{ session.active })
             }
             DispatchQueue.main.async {
-                guard session.active else { return }
-                self.busy = false
-                if self.enabled && self.prefs.bool(forKey:client.rawValue) && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid {
+                guard self.work.finish(session) else { return }
+                if self.enabled && self.prefs.bool(forKey:client.rawValue) && self.foreground()?.processIdentifier == pid {
+                    self.keepResponsive(next.editing)
                     self.update(next)
                     // Fallback for Messages versions that omit value notifications.
                     if client == .messages { self.schedule(min(0.10,next.revisit ?? 0.10)) }
-                }
+                } else { self.keepResponsive(false) }
                 if self.pending { self.pending = false; self.poll() }
             }
         }
@@ -253,7 +302,7 @@ final class Automation: NSObject {
         row("Enable automatic drafts",#selector(toggle(_:)),"nativeEnabled")
         if !trusted { row("Allow Accessibility…",#selector(authorize)) }
         else {
-            row(enabled ? state.status : "Paused",nil)
+            row(enabled ? (lifecycle.suspended ? "Waiting for the active desktop" : state.status) : "Paused",nil)
             if enabled, let last = lastDecision, last.status != state.status,
                ProcessInfo.processInfo.systemUptime - last.time < 120 {
                 row("Last check · " + last.status,nil)
